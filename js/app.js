@@ -6,7 +6,7 @@ import * as db from './db.js';
 import * as api from './api.js';
 import * as cam from './camera.js';
 
-const VERSAO_APP = '1.1.0';
+const VERSAO_APP = '1.1.1';
 const MAX_FOTOS = 8;
 
 const NOMES_PARTES = {
@@ -499,6 +499,8 @@ async function baixarRemotas(inspId) {
 function ir(tela, empilhar = true) {
   if (S.tela === 'camera' && tela !== 'camera') cam.fechar();
   const antes = S.tela;
+  // Versão nova baixada: abre quando o técnico volta para uma lista (nada fica pela metade).
+  if (novaVersaoPronta && ['inicio', 'elevadores'].includes(tela)) { location.reload(); return; }
   S.tela = tela;
   if (tela !== 'roteiro') S.trocaElev = false;
   if (empilhar && !['roteiro', 'inicio', 'carregando'].includes(tela) && antes !== tela) history.pushState({ t: tela }, '');
@@ -1582,7 +1584,14 @@ async function iniciar() {
   }
 }
 
+let novaVersaoPronta = false;
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const tinhaVersao = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!tinhaVersao || novaVersaoPronta) return;
+    novaVersaoPronta = true;
+    if (['inicio', 'elevadores', 'carregando'].includes(S.tela)) location.reload();
+  });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 iniciar().catch((e) => {
