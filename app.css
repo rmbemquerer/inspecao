@@ -172,7 +172,11 @@ label.rot { font-size: 13px; font-weight: 700; color: var(--tinta2); }
 .cam-extra button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #3A3F46; background: #1E2328; color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; }
 
 /* Aviso rápido */
-#toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + var(--topo)); pointer-events: none; width: calc(100% - 32px); max-width: 528px; background: var(--tinta); color: #fff; border-radius: 12px; padding: 12px 14px; font-size: 14px; font-weight: 600; line-height: 1.35; box-shadow: 0 6px 18px rgba(0,0,0,.25); z-index: 50; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--base)); pointer-events: none; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; background: rgba(28,31,36,.94); color: #fff; border-radius: 22px; padding: 9px 16px; font-size: 13.5px; font-weight: 600; line-height: 1.35; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.22); z-index: 50; animation: aviso-entra .18s ease-out; }
+@keyframes aviso-entra { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* Item recém-marcado no roteiro */
+.item-linha.recem, .parte-cab.recem { animation: recem 1.8s ease-out; }
+@keyframes recem { 0%, 40% { background: #DFF3E5; } 100% { background: #fff; } }
 
 /* Pergunta */
 #dialogo { position: fixed; inset: 0; z-index: 60; }
