@@ -1,0 +1,1248 @@
+// App de Inspeção — Meu Elevador
+// Registra na hora, organiza depois. Funciona sem internet e envia quando houver sinal.
+
+import { SEED_CHECKLIST, PARTES_ELEVADOR } from './seed.js';
+import * as db from './db.js';
+import * as api from './api.js';
+import * as cam from './camera.js';
+
+const VERSAO_APP = '1.0.0';
+const MAX_FOTOS = 8;
+
+const NOMES_PARTES = {
+  '01': 'Porta de Pavimento', '02': 'Cabine', '03': 'Poço', '04': 'Freio de Segurança',
+  '05': 'Quadro de Força', '06': 'Quadro de Comando', '07': 'Máquina de Tração', '08': 'Limitador',
+  '09': 'Casa de Máquinas', '10': 'Cabine sem energia', '11': 'Porta da Cabine', '12': 'Topo da Cabine',
+  '13': 'Caixa de Corrida', '14': 'Opcionais',
+};
+// Parte do elevador usada no laudo, para anotações livres (fora do checklist).
+const PARTE_LAUDO_PADRAO = {
+  '01': 'Porta de Pavimento', '02': 'Cabine', '03': 'Poço', '04': 'Freio de Segurança',
+  '05': 'Quadro de Força', '06': 'Quadro de Comando', '07': 'Máquina de Tração', '08': 'Freio de Segurança',
+  '09': 'Casa de Máquinas', '10': 'Cabine', '11': 'Cabine', '12': 'Cabine', '13': 'Caixa de Corrida', '14': 'Casa de Máquinas',
+};
+const DEMO = {
+  inspecoes: [{ id: 'demo', idCliente: 'demo', nome: 'Edifício Exemplo', data: '', inspetor: '' }],
+  elevadores: [
+    { id: 'demo-social', idCliente: 'demo', nome: 'Elevador Social', tipo: 'Tração com Casa de Máquinas' },
+    { id: 'demo-servico', idCliente: 'demo', nome: 'Elevador Serviço', tipo: 'Tração com Casa de Máquinas' },
+  ],
+};
+const ESTADOS = [['irr', 'Irregular', '#B3261E'], ['conf', 'Conforme', '#1E7A3C'], ['duv', 'Dúvida', '#6B4FA0']];
+const CLASSES = [['Manutenção', 'Manutenção', '#B3261E'], ['Modernização', 'Modernização', '#1F5FA8']];
+const SITUACOES = {
+  pend: { rot: 'Pendente', cor: '#5F6670', fundo: '#EEF0F2', bola: '', sinal: '' },
+  ok: { rot: 'OK', cor: '#1E7A3C', fundo: '#E3F2E8', bola: '#1E7A3C', sinal: '✓' },
+  anot: { rot: 'Anotado', cor: '#1F5FA8', fundo: '#E4EDF8', bola: '#1F5FA8', sinal: '✓' },
+  irr: { rot: 'Irregular', cor: '#B3261E', fundo: '#FBE6E4', bola: '#B3261E', sinal: '✕' },
+  duv: { rot: 'Dúvida', cor: '#6B4FA0', fundo: '#EEE8F6', bola: '#6B4FA0', sinal: '?' },
+  na: { rot: 'Não se aplica', cor: '#5F6670', fundo: '#EEF0F2', bola: '#8A9099', sinal: '–' },
+  conf: { rot: 'Conforme', cor: '#1E7A3C', fundo: '#E3F2E8', bola: '#1E7A3C', sinal: '✓' },
+};
+
+// ---------- Ícones ----------
+const I = {
+  camera: (t = 24) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg>`,
+  lista: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>`,
+  caixa: (t = 24) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/></svg>`,
+  baixo: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`,
+  esq: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>`,
+  x: (t = 20) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  mais: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
+  engrenagem: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
+  nuvem: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg>`,
+  galeria: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 8"/></svg>`,
+  lanterna: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8l-1 6H9z"/><path d="M9 8h6v12a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"/><path d="M12 13v3"/></svg>`,
+};
+
+// ---------- Estado ----------
+const S = {
+  tela: 'carregando',
+  cfg: { url: '', chave: '', camModo: 'app' },
+  checklist: SEED_CHECKLIST,
+  inspecoes: [],
+  elevadores: [],
+  baixadoEm: 0,
+  sel: { inspecao: '', elevador: '' },
+  escolhaInsp: '',
+  anot: [],
+  fotos: new Map(),
+  remotas: [],
+  exclusoes: new Set(),
+  elevLocais: [],
+  itemId: '',
+  aberta: '',
+  ultimaParte: '',
+  editId: '',
+  cam: { de: 'roteiro', link: null, daNota: false, nativa: false, pronta: false, erro: '', res: null, lanterna: false },
+  org: null,
+  selecionando: false,
+  marcados: new Set(),
+  sync: { rodando: false, erro: '', ultima: 0 },
+};
+const miniaturas = new Map();
+const timersTexto = new Map();
+let raiz;
+let telaDesenhada = '';
+
+// ---------- Utilidades ----------
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const limpar = (s) => String(s || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
+const dois = (n) => String(n).padStart(2, '0');
+// 8 caracteres hexadecimais, como os do AppSheet. Começa sempre com letra para a planilha
+// não confundir com número (ex.: "1234e567").
+function novoId() {
+  const b = new Uint8Array(4);
+  crypto.getRandomValues(b);
+  const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return 'abcdef'[b[0] % 6] + hex.slice(1);
+}
+function agoraBR(d = new Date()) {
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${dois(d.getHours())}:${dois(d.getMinutes())}:${dois(d.getSeconds())}`;
+}
+const horaMin = (ms) => { const d = new Date(ms); return `${dois(d.getHours())}:${dois(d.getMinutes())}`; };
+const hhmmss = () => { const d = new Date(); return `${dois(d.getHours())}${dois(d.getMinutes())}${dois(d.getSeconds())}`; };
+function dataParaOrdem(s) {
+  const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? Number(m[3] + m[2] + m[1]) : 0;
+}
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+// Pergunta dentro do app (no lugar do confirm do navegador, que alguns celulares bloqueiam).
+function perguntar(msg, sim = 'Sim', nao = 'Cancelar', perigo = false) {
+  return new Promise((ok) => {
+    const d = document.getElementById('dialogo');
+    d.innerHTML = `<div class="dlg-fundo" data-r="0"></div><div class="dlg-caixa" role="alertdialog" aria-modal="true" aria-label="${esc(msg)}"><p>${esc(msg)}</p>
+      <div class="grade2"><button class="btn btn-leve" data-r="0">${esc(nao)}</button><button class="btn ${perigo ? 'btn-perigo-cheio' : 'btn-escuro'}" data-r="1">${esc(sim)}</button></div></div>`;
+    d.classList.remove('oculto');
+    const fim = (v) => { d.classList.add('oculto'); d.innerHTML = ''; d.onclick = null; ok(v); };
+    d.onclick = (ev) => { const b = ev.target.closest('[data-r]'); if (b) fim(b.dataset.r === '1'); };
+    const b1 = d.querySelector('[data-r="1"]');
+    if (b1) b1.focus();
+  });
+}
+
+let timerAviso;
+function aviso(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('oculto');
+  clearTimeout(timerAviso);
+  timerAviso = setTimeout(() => t.classList.add('oculto'), 3000);
+}
+
+// ---------- Checklist derivado ----------
+let cacheItens = { chave: '', partes: [], itens: [], porId: new Map() };
+function tipoAtual() {
+  const e = S.elevadores.find((x) => x.id === S.sel.elevador);
+  return (e && e.tipo) || 'Tração com Casa de Máquinas';
+}
+function itensAtuais() {
+  const tipo = tipoAtual();
+  const chave = tipo + '|' + S.checklist.length + '|' + (S.checklist[0] ? S.checklist[0].id : '');
+  if (cacheItens.chave === chave) return cacheItens;
+  let lista = S.checklist.filter((i) => (i.tipo || '') === tipo);
+  if (!lista.length) lista = S.checklist.filter((i) => (i.tipo || '') === 'Tração com Casa de Máquinas');
+  if (!lista.length) lista = S.checklist;
+  const itens = lista.map((i, k) => {
+    const num = String(i.parteInspecao || '').slice(0, 2);
+    return { ...i, num, curto: limpar(i.nome), ordem: k };
+  }).sort((a, b) => (a.num === b.num ? a.ordem - b.ordem : a.num < b.num ? -1 : 1));
+  const nums = [...new Set(itens.map((i) => i.num))];
+  const partes = nums.map((num) => {
+    const raw = (itens.find((i) => i.num === num) || {}).parteInspecao || '';
+    return { num, nome: NOMES_PARTES[num] || limpar(raw.replace(/^\d+\.\s*/, '')) };
+  });
+  cacheItens = { chave, partes, itens, porId: new Map(itens.map((i) => [i.id, i])) };
+  return cacheItens;
+}
+const nomeParte = (num) => { const p = itensAtuais().partes.find((x) => x.num === num); return p ? `${num} · ${p.nome}` : ''; };
+
+// ---------- Anotações do contexto ----------
+const doContexto = (a) => a.inspecaoId === S.sel.inspecao && a.elevadorId === S.sel.elevador;
+function anotContexto() { return S.anot.filter((a) => doContexto(a) && !a.rascunho); }
+function remotasContexto() {
+  const locais = new Set(S.anot.map((a) => a.id));
+  return S.remotas.filter((r) => r.inspecaoId === S.sel.inspecao && r.elevadorId === S.sel.elevador && !locais.has(r.id) && !S.exclusoes.has(r.id));
+}
+function aOrganizar() { return anotContexto().filter((a) => !a.itemId && !a.livre).sort((a, b) => a.criadoEm - b.criadoEm); }
+
+function situacaoLocal(a) {
+  if (a.ok === 'na') return 'na';
+  if (a.ok === 'ok' && !a.fotos.length) return 'ok';
+  if (a.estado === 'irr') return 'irr';
+  if (a.estado === 'duv') return 'duv';
+  return 'anot';
+}
+function situacaoRemota(r) {
+  const s = r.status || '';
+  if (s.includes('❌')) return 'irr';
+  if (s.includes('❓')) return 'duv';
+  if (s.includes('📁')) return /^n[ãa]o se aplica/i.test(r.texto || '') ? 'na' : 'ok';
+  return 'anot';
+}
+const PRIORIDADE = ['irr', 'duv', 'anot', 'ok', 'na'];
+function marcas() {
+  const m = {};
+  const pior = (id, k) => { if (!m[id] || PRIORIDADE.indexOf(k) < PRIORIDADE.indexOf(m[id])) m[id] = k; };
+  for (const a of anotContexto()) if (a.itemId) pior(a.itemId, situacaoLocal(a));
+  for (const r of remotasContexto()) if (r.itemId) pior(r.itemId, situacaoRemota(r));
+  return m;
+}
+function proximoPendente(m, deId) {
+  const itens = itensAtuais().itens;
+  const ini = deId ? itens.findIndex((i) => i.id === deId) : -1;
+  for (let k = 1; k <= itens.length; k++) {
+    const it = itens[(ini + k + itens.length) % itens.length];
+    if (!m[it.id]) return it;
+  }
+  return null;
+}
+
+function statusPlanilha(a) {
+  if (!a.itemId && !a.livre) return '📂';
+  const s = [];
+  if (a.destaque) s.push('⭐');
+  if (a.estado === 'irr') s.push('❌');
+  if (a.estado === 'conf') s.push('✔️');
+  if (a.estado === 'duv') s.push('❓');
+  if (a.ok) s.push('📁');
+  return s.join(' , ');
+}
+
+// ---------- Persistência ----------
+async function salvarAnot(a, sujar = true) {
+  if (sujar) { a.sujo = true; a.alteradoEm = Date.now(); }
+  if (!S.anot.includes(a)) S.anot.push(a);
+  if (a.rascunho && !a.fotos.length) return; // rascunho vazio não vai para o disco
+  await db.gravar('anotacoes', a);
+  agendarSync();
+}
+async function excluirAnot(a) {
+  for (const id of a.fotos) await removerFotoDados(id);
+  S.anot = S.anot.filter((x) => x !== a);
+  await db.apagar('anotacoes', a.id);
+  if (a.enviada) { S.exclusoes.add(a.id); await db.kvGravar('exclusoes', [...S.exclusoes]); agendarSync(); }
+}
+async function removerFotoDados(id) {
+  await db.apagarFoto(id);
+  S.fotos.delete(id);
+  const u = miniaturas.get(id);
+  if (u) { URL.revokeObjectURL(u); miniaturas.delete(id); }
+}
+function novaAnotacao(link) {
+  const it = link ? itensAtuais().porId.get(link) : null;
+  const a = {
+    id: novoId(), inspecaoId: S.sel.inspecao, elevadorId: S.sel.elevador,
+    criadoEm: Date.now(), dataHora: agoraBR(), alteradoEm: Date.now(),
+    fotos: [], seqFoto: 0, texto: '', estado: '', destaque: false, classe: '', ok: null,
+    itemId: link || null, livre: false, parteNum: it ? it.num : '', parteLaudo: it ? it.parteElevador : '',
+    rascunho: true, sujo: true, enviada: false,
+  };
+  S.anot.push(a);
+  return a;
+}
+const anotPorId = (id) => S.anot.find((a) => a.id === id);
+
+async function garantirJpeg(blob) {
+  const tipo = (blob.type || '').toLowerCase();
+  if (tipo === 'image/jpeg' || tipo === 'image/jpg') return blob; // original, sem mexer
+  try {
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    c.getContext('2d').drawImage(bmp, 0, 0);
+    bmp.close && bmp.close();
+    const out = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.95));
+    c.width = c.height = 0;
+    return out || blob;
+  } catch (e) { return blob; }
+}
+
+async function adicionarFoto(a, blob, dims) {
+  if (a.fotos.length >= MAX_FOTOS) { aviso(`Limite de ${MAX_FOTOS} fotos por registro.`); return false; }
+  blob = await garantirJpeg(blob);
+  const d = dims && dims.w ? dims : await cam.dimensoes(blob);
+  const thumb = await cam.miniatura(blob).catch(() => null);
+  a.seqFoto = (a.seqFoto || 0) + 1;
+  const ext = 'jpg';
+  const meta = {
+    id: `${a.id}-${a.seqFoto}-${novoId()}`, anotId: a.id,
+    nome: `${a.id}.Foto ${a.seqFoto}.${hhmmss()}.${ext}`,
+    w: d.w, h: d.h, tamanho: blob.size, enviada: false, path: '', criadoEm: Date.now(),
+  };
+  await db.gravarFoto(meta, blob, thumb);
+  S.fotos.set(meta.id, meta);
+  if (thumb) miniaturas.set(meta.id, URL.createObjectURL(thumb));
+  a.fotos.push(meta.id);
+  await salvarAnot(a);
+  return true;
+}
+
+// ---------- Miniaturas ----------
+function img(id) {
+  const u = miniaturas.get(id);
+  return `<img data-thumb="${esc(id)}" alt="" ${u ? `src="${u}"` : ''}>`;
+}
+async function carregarMiniaturas() {
+  const faltam = [...raiz.querySelectorAll('img[data-thumb]:not([src])')];
+  for (const el of faltam) {
+    const id = el.dataset.thumb;
+    if (!miniaturas.has(id)) {
+      const t = await db.ler('thumbs', id);
+      if (t && t.blob) miniaturas.set(id, URL.createObjectURL(t.blob));
+    }
+    if (miniaturas.has(id)) document.querySelectorAll(`img[data-thumb="${CSS.escape(id)}"]`).forEach((e) => { e.src = miniaturas.get(id); });
+  }
+}
+
+// ---------- Sincronização ----------
+let syncDeNovo = false;
+let timerSync;
+const ehDemo = (a) => !a || a.inspecaoId === 'demo';
+function fotosParaEnviar() {
+  const demo = new Set(S.anot.filter(ehDemo).map((a) => a.id));
+  return [...S.fotos.values()].filter((f) => !f.enviada && !demo.has(f.anotId));
+}
+function anotsParaEnviar() { return S.anot.filter((a) => !a.rascunho && a.sujo && !ehDemo(a)); }
+function pendencias() {
+  const fotos = fotosParaEnviar().length;
+  const anots = anotsParaEnviar().length;
+  const elevs = S.elevLocais.filter((e) => !e.enviado).length;
+  return { fotos, anots, total: fotos + anots + elevs + S.exclusoes.size };
+}
+function agendarSync(ms = 1500) {
+  clearTimeout(timerSync);
+  timerSync = setTimeout(sincronizar, ms);
+}
+function payloadAnot(a) {
+  const it = a.itemId ? itensAtuais().porId.get(a.itemId) || S.checklist.find((i) => i.id === a.itemId) : null;
+  const el = S.elevadores.find((e) => e.id === a.elevadorId);
+  return {
+    id: a.id, inspecaoId: a.inspecaoId, elevadorId: a.elevadorId, nomeElevador: el ? el.nome : '',
+    parte: it ? it.parteElevador : (a.livre ? a.parteLaudo : ''),
+    status: statusPlanilha(a), dataHora: a.dataHora, texto: a.texto || '',
+    fotos: a.fotos.map((id) => (S.fotos.get(id) || {}).path || '').filter(Boolean),
+    tarefa: it ? it.nome : '', classificacao: a.classe || '', itemId: a.itemId || '',
+  };
+}
+async function sincronizar() {
+  if (!api.configurado()) { desenharSelo(); return; }
+  if (S.sync.rodando) { syncDeNovo = true; return; }
+  if (!navigator.onLine) { desenharSelo(); return; }
+  S.sync.rodando = true;
+  S.sync.erro = '';
+  desenharSelo();
+  try {
+    for (const e of S.elevLocais.filter((x) => !x.enviado)) {
+      await api.chamar('elevador', { dados: { id: e.id, idCliente: e.idCliente, nome: e.nome, tipo: e.tipo, dataHora: e.dataHora } });
+      e.enviado = true;
+      await db.gravar('elevadores', e);
+      desenharSelo();
+    }
+    const fotos = fotosParaEnviar().sort((a, b) => a.criadoEm - b.criadoEm);
+    for (const f of fotos) {
+      if (!S.fotos.has(f.id)) continue;
+      const b = await db.ler('blobs', f.id);
+      if (!b || !b.blob) continue;
+      const base64 = await api.blobParaBase64(b.blob);
+      const r = await api.chamar('foto', { anotId: f.anotId, nome: f.nome, mime: b.blob.type || 'image/jpeg', base64 }, 240000);
+      f.enviada = true;
+      f.path = r.path;
+      if (S.fotos.has(f.id)) await db.gravar('fotos', f);
+      desenharSelo();
+    }
+    for (const id of [...S.exclusoes]) {
+      await api.chamar('excluir', { id });
+      S.exclusoes.delete(id);
+      await db.kvGravar('exclusoes', [...S.exclusoes]);
+    }
+    for (const a of anotsParaEnviar()) {
+      const fs = a.fotos.map((id) => S.fotos.get(id)).filter(Boolean);
+      if (fs.some((f) => !f.enviada)) continue;
+      const versao = a.alteradoEm;
+      const r = await api.chamar('anotacao', { dados: payloadAnot(a) });
+      a.enviada = true;
+      if (r.numero) a.numero = r.numero;
+      if (a.alteradoEm === versao) a.sujo = false;
+      if (S.anot.includes(a)) await db.gravar('anotacoes', a);
+      desenharSelo();
+    }
+    S.sync.ultima = Date.now();
+  } catch (e) {
+    S.sync.erro = e.message || String(e);
+  } finally {
+    S.sync.rodando = false;
+    desenharSelo();
+    if (syncDeNovo) { syncDeNovo = false; agendarSync(500); }
+    else if (pendencias().total && !S.sync.erro) agendarSync(5000);
+    else if (S.sync.erro) agendarSync(30000);
+  }
+}
+function seloHtml() {
+  if (!api.configurado() || S.sel.inspecao === 'demo') return `<button class="selo demo" data-a="ir-config">Demonstração</button>`;
+  const p = pendencias().total;
+  if (!navigator.onLine && p) return `<button class="selo off" data-a="ir-config">${I.nuvem}${p} sem internet</button>`;
+  if (S.sync.erro && p) return `<button class="selo erro" data-a="ir-config">${I.nuvem}Erro ao enviar</button>`;
+  if (p) return `<button class="selo pend" data-a="ir-config">${I.nuvem}Enviando ${p}</button>`;
+  return `<button class="selo ok" data-a="ir-config">${I.nuvem}Tudo enviado</button>`;
+}
+function desenharSelo() {
+  document.querySelectorAll('[data-selo]').forEach((el) => { el.innerHTML = seloHtml(); });
+  if (S.tela === 'config') { const d = document.getElementById('cfg-estado'); if (d) d.innerHTML = estadoEnvioHtml(); }
+}
+
+// ---------- Dados do servidor ----------
+async function baixarConfig() {
+  const r = await api.chamar('config', {}, 60000);
+  S.checklist = r.checklist && r.checklist.length ? r.checklist : SEED_CHECKLIST;
+  S.inspecoes = r.inspecoes || [];
+  S.elevadores = mesclarElevadores(r.elevadores || []);
+  S.baixadoEm = Date.now();
+  await db.kvGravar('config', { checklist: S.checklist, inspecoes: S.inspecoes, elevadores: r.elevadores || [], baixadoEm: S.baixadoEm });
+  cacheItens.chave = '';
+}
+function mesclarElevadores(remotos) {
+  const ids = new Set(remotos.map((e) => e.id));
+  return remotos.concat(S.elevLocais.filter((e) => !ids.has(e.id)));
+}
+async function baixarRemotas(inspId) {
+  if (!api.configurado() || inspId === 'demo' || !navigator.onLine) return;
+  try {
+    const r = await api.chamar('anotacoes', { inspecao: inspId }, 60000);
+    const lista = (r.anotacoes || []).map((x) => ({ ...x, inspecaoId: inspId }));
+    await db.trocarRemotas(inspId, lista);
+    S.remotas = S.remotas.filter((x) => x.inspecaoId !== inspId).concat(lista);
+    if (['roteiro', 'item'].includes(S.tela)) desenhar();
+  } catch (e) { /* segue com o que já tem */ }
+}
+
+// ---------- Navegação ----------
+function ir(tela, empilhar = true) {
+  if (S.tela === 'camera' && tela !== 'camera') cam.fechar();
+  const antes = S.tela;
+  S.tela = tela;
+  if (empilhar && !['roteiro', 'inicio', 'carregando'].includes(tela) && antes !== tela) history.pushState({ t: tela }, '');
+  desenhar();
+  if (tela === 'camera') iniciarCamera();
+}
+function voltar() {
+  const t = S.tela;
+  if (t === 'item' || t === 'inbox' || t === 'config') ir(S.sel.elevador ? 'roteiro' : 'inicio', false);
+  else if (t === 'organizar') ir('inbox', false);
+  else if (t === 'camera') acoes['cam-fechar']();
+  else if (t === 'nota') ir('nota', false);
+}
+
+// ---------- Telas ----------
+function nav(ativa) {
+  const n = aOrganizar().length;
+  return `<nav class="nav">
+    <button class="nav-btn ${ativa === 'roteiro' ? 'ativo' : ''}" data-a="ir-roteiro">${I.lista}Roteiro</button>
+    <div class="fab-col"><button class="fab" data-a="registrar" aria-label="Registrar agora: abre a câmera">${I.camera(30)}</button><span class="fab-rot">Registrar</span></div>
+    <button class="nav-btn ${ativa === 'inbox' ? 'ativo' : ''}" data-a="ir-inbox">${I.caixa()}A organizar${n ? `<span class="contador">${n}</span>` : ''}</button>
+  </nav>`;
+}
+
+function telaCarregando() {
+  return `<div class="tela"><div class="rolagem pad" style="justify-content:center;align-items:center"><p class="ajuda">Abrindo…</p></div></div>`;
+}
+
+function telaInicio() {
+  const insps = [...S.inspecoes].sort((a, b) => dataParaOrdem(b.data) - dataParaOrdem(a.data));
+  const escolhida = S.inspecoes.find((i) => i.id === S.escolhaInsp);
+  const elevs = escolhida ? S.elevadores.filter((e) => e.idCliente === escolhida.idCliente) : [];
+  const demo = !api.configurado();
+  return `<div class="tela">
+    <header class="topo"><div class="topo-linha">
+      <div><div class="sobre">Meu Elevador</div><div style="font-size:20px;font-weight:800">Inspeção</div></div>
+      <div style="display:flex;gap:8px;align-items:center"><span data-selo>${seloHtml()}</span><button class="icone-btn" data-a="ir-config" aria-label="Configurações">${I.engrenagem}</button></div>
+    </div></header>
+    <div class="rolagem"><div class="pad">
+      ${demo && S.inspecoes.length ? `<div class="aviso">Modo demonstração: nada é enviado. Para ligar à planilha, abra as configurações e informe o endereço do servidor e a chave de acesso.</div>` : ''}
+      ${demo && !S.inspecoes.length ? `<div class="aviso">Primeiro uso: toque na engrenagem, informe o endereço do servidor e a chave de acesso e toque em Salvar. Precisa de internet só nessa hora; depois o app funciona sem sinal.</div><button class="btn btn-escuro" data-a="ir-config">Abrir configurações</button>` : ''}
+      ${!demo && !S.inspecoes.length ? `<div class="aviso">Ainda não há inspeções baixadas. Conecte-se à internet e toque em Atualizar lista.</div>` : ''}
+      <div class="rotulo">1 · Inspeção</div>
+      <div class="lista">${insps.map((i) => `
+        <button class="opcao ${i.id === S.escolhaInsp ? 'sel' : ''}" data-a="escolher-insp" data-id="${esc(i.id)}">
+          <span class="radio"></span><span class="nome"><b>${esc(i.nome)}</b>${i.data || i.inspetor ? `<br><span class="ajuda">${esc([i.data, i.inspetor].filter(Boolean).join(' · '))}</span>` : ''}</span>
+        </button>`).join('') || '<div class="opcao"><span class="nome ajuda">Nenhuma inspeção</span></div>'}
+      </div>
+      ${!demo ? `<button class="btn btn-leve" data-a="atualizar-lista">Atualizar lista</button>` : ''}
+      ${escolhida ? `
+        <div class="rotulo" style="margin-top:6px">2 · Elevador</div>
+        <div class="lista">${elevs.map((e) => `
+          <button class="opcao ${e.id === S.sel.elevador && S.sel.inspecao === escolhida.id ? 'sel' : ''}" data-a="escolher-elev" data-id="${esc(e.id)}">
+            <span class="radio"></span><span class="nome">${esc(e.nome)}${e.enviado === false ? ' <span class="ajuda">(novo)</span>' : ''}</span>
+          </button>`).join('') || '<div class="opcao"><span class="nome ajuda">Nenhum elevador cadastrado</span></div>'}
+        </div>
+        <div style="display:flex;gap:8px">
+          <label class="sr" for="novo-elev">Nome do novo elevador</label>
+          <input id="novo-elev" type="text" placeholder="Novo elevador (ex.: Elevador Social)" autocomplete="off">
+          <button class="btn btn-escuro" data-a="novo-elev" style="flex:none">Adicionar</button>
+        </div>` : ''}
+    </div></div>
+  </div>`;
+}
+
+function telaRoteiro() {
+  const { partes, itens } = itensAtuais();
+  const m = marcas();
+  const feitos = itens.filter((i) => m[i.id]).length;
+  const nx = proximoPendente(m, null);
+  const insp = S.inspecoes.find((i) => i.id === S.sel.inspecao) || {};
+  const elev = S.elevadores.find((e) => e.id === S.sel.elevador) || {};
+  const n = aOrganizar().length;
+  const pct = itens.length ? Math.round((feitos / itens.length) * 100) : 0;
+  return `<div class="tela">
+    <header class="topo">
+      <div class="topo-linha">
+        <div style="min-width:0">
+          <div class="sobre">${esc(insp.nome || '')}</div>
+          <button class="troca" data-a="ir-inicio" aria-label="Trocar inspeção ou elevador">${esc(elev.nome || 'Escolher elevador')} ${I.baixo}</button>
+        </div>
+        <div><div class="progresso-num">${feitos}<small>/${itens.length}</small></div><div class="progresso-rot">itens feitos</div></div>
+      </div>
+      <div class="topo-linha" style="margin-top:10px"><span data-selo>${seloHtml()}</span><button class="icone-btn" data-a="ir-config" aria-label="Configurações">${I.engrenagem}</button></div>
+      <div class="barra"><div style="width:${pct}%"></div></div>
+    </header>
+    <div class="rolagem"><div class="pad">
+      ${n ? `<button class="faixa" data-a="ir-inbox">${I.caixa(22)}<span><b>${plural(n, 'registro', 'registros')}</b> esperando a parte e a verificação</span><b>Organizar</b></button>` : ''}
+      ${nx ? `<section class="proximo">
+        <div class="k">Próximo do roteiro</div>
+        <div class="p">${esc(nomeParte(nx.num))}</div>
+        <div class="n">${esc(nx.curto)}</div>
+        <p class="d">${esc(nx.descricao)}</p>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="btn btn-escuro" style="flex:1" data-a="abrir-item" data-id="${esc(nx.id)}">Abrir item</button>
+          <button class="btn btn-amarelo" style="width:56px;padding:0" data-a="foto-item" data-id="${esc(nx.id)}" aria-label="Fotografar este item">${I.camera()}</button>
+        </div>
+      </section>` : `<div class="aviso">Todos os itens do roteiro foram feitos neste elevador.</div>`}
+      <div class="rotulo" style="margin-top:4px">Roteiro completo</div>
+      ${partes.map((p) => {
+        const its = itens.filter((i) => i.num === p.num);
+        const feitas = its.filter((i) => m[i.id]).length;
+        const completa = feitas === its.length;
+        const aqui = nx && nx.num === p.num;
+        const aberta = S.aberta === p.num;
+        return `<div class="parte">
+          <button class="parte-cab" data-a="alternar-parte" data-id="${p.num}" aria-expanded="${aberta}">
+            <span class="selo-num ${completa ? 'feita' : aqui ? 'aqui' : ''}">${p.num}</span>
+            <span style="flex:1;min-width:0"><span class="parte-nome">${esc(p.nome)}</span><span class="parte-sub">${completa ? 'Concluída' : aqui ? 'Você está aqui' : plural(its.length - feitas, 'pendente', 'pendentes')}</span></span>
+            <span class="parte-cont">${feitas}/${its.length}</span>
+            <span class="seta ${aberta ? 'aberta' : ''}" style="color:#5F6670;display:flex">${I.baixo}</span>
+          </button>
+          ${aberta ? its.map((i) => {
+            const s = SITUACOES[m[i.id] || 'pend'];
+            return `<button class="item-linha ${nx && nx.id === i.id ? 'prox' : ''}" data-a="abrir-item" data-id="${esc(i.id)}">
+              <span class="bola ${m[i.id] ? '' : 'pend'}" style="${m[i.id] ? `background:${s.bola}` : ''}">${s.sinal}</span>
+              <span class="nome">${esc(i.curto)}</span><span class="est" style="color:${s.cor}">${s.rot}</span>
+            </button>`;
+          }).join('') : ''}
+        </div>`;
+      }).join('')}
+    </div></div>
+    ${nav('roteiro')}
+  </div>`;
+}
+
+function telaItem() {
+  const { itens, porId } = itensAtuais();
+  const it = porId.get(S.itemId) || itens[0];
+  const m = marcas();
+  const s = SITUACOES[m[it.id] || 'pend'];
+  const daParte = itens.filter((i) => i.num === it.num);
+  const k = itens.indexOf(it);
+  const prox = itens[(k + 1) % itens.length];
+  const locais = anotContexto().filter((a) => a.itemId === it.id);
+  const remotas = remotasContexto().filter((r) => r.itemId === it.id);
+  const marcaLocal = locais.find((a) => a.ok && !a.fotos.length);
+  const registros = locais.filter((a) => a.fotos.length).map((a) => {
+    const sit = SITUACOES[a.estado || 'anot'];
+    return `<div class="cartao" style="padding:10px;gap:8px">
+      <div class="tiras">${a.fotos.slice(0, 5).map((id) => `<span class="tile p">${img(id)}</span>`).join('')}</div>
+      <div style="display:flex;gap:8px;align-items:flex-start"><span style="flex:1;font-size:14px;line-height:1.4;color:#3B4148">${esc(a.texto || 'Sem comentário')}</span>
+      <span class="pilula" style="background:${sit.fundo};color:${sit.cor};font-size:12px;padding:2px 8px">${sit.rot}</span></div>
+      <button class="btn btn-leve" style="min-height:40px" data-a="editar-anot" data-id="${esc(a.id)}">Editar</button>
+    </div>`;
+  }).concat(remotas.map((r) => {
+    const sit = SITUACOES[situacaoRemota(r)];
+    return `<div class="cartao" style="padding:10px;gap:6px">
+      <div class="ajuda">Feito no AppSheet · ${plural(r.fotos || 0, 'foto', 'fotos')}</div>
+      <div style="display:flex;gap:8px;align-items:flex-start"><span style="flex:1;font-size:14px;line-height:1.4;color:#3B4148">${esc(r.texto || 'Sem comentário')}</span>
+      <span class="pilula" style="background:${sit.fundo};color:${sit.cor};font-size:12px;padding:2px 8px">${sit.rot}</span></div>
+    </div>`;
+  })).join('');
+  return `<div class="tela branca">
+    <header class="cab"><button class="voltar" data-a="ir-roteiro">${I.esq}Roteiro</button><span class="dir">Item ${daParte.indexOf(it) + 1} de ${daParte.length} da parte</span></header>
+    <div class="rolagem"><div class="pad" style="padding:18px 20px 20px">
+      <div style="font-size:13px;font-weight:700;color:#5F6670">${esc(nomeParte(it.num))}</div>
+      <h1 class="titulo" style="margin-top:-8px">${esc(it.curto)}</h1>
+      <span class="pilula" style="background:${s.fundo};color:${s.cor}">${s.rot}</span>
+      <section style="background:#F4F5F7;border-radius:14px;padding:14px 16px">
+        <div class="rotulo">O que verificar</div>
+        <p style="margin:6px 0 0;font-size:15px;line-height:1.5">${esc(it.descricao)}</p>
+      </section>
+      <div class="rotulo">Registros deste item</div>
+      ${registros || (marcaLocal ? '' : '<p class="ajuda" style="margin:0;font-size:14px">Nenhum registro ainda.</p>')}
+      ${marcaLocal ? `<div class="aviso">Marcado como ${marcaLocal.ok === 'na' ? 'Não se aplica' : 'OK'}. <button class="btn btn-leve" style="min-height:36px;margin-left:6px" data-a="desmarcar" data-id="${esc(marcaLocal.id)}">Desmarcar</button></div>` : ''}
+    </div></div>
+    <div class="rodape">
+      <button class="btn btn-amarelo btn-grande" data-a="foto-item" data-id="${esc(it.id)}">${I.camera()}Fotografar este item</button>
+      <div class="grade2">
+        <button class="btn btn-ok" data-a="marcar" data-id="ok">Está OK</button>
+        <button class="btn btn-na" data-a="marcar" data-id="na">Não se aplica</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px">
+        <button class="btn" style="background:none;min-height:44px;padding:0 4px;color:#3B4148" data-a="item-ant">‹ Anterior</button>
+        <button class="btn" style="background:none;min-height:44px;padding:0 4px;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block" data-a="item-prox">Próximo: ${esc(prox.curto)} ›</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function telaCamera() {
+  const a = anotPorId(S.editId);
+  const it = S.cam.link ? itensAtuais().porId.get(S.cam.link) : null;
+  return `<div class="tela camera">
+    <div class="cam-topo">
+      <button class="icone-btn" style="width:44px;height:44px;border-radius:22px" data-a="cam-fechar" aria-label="Fechar a câmera">${I.x()}</button>
+      <div class="cam-ctx"><div class="t">${it ? 'Vai direto para o item' : 'Registro livre'}</div><div class="x">${it ? esc(NOMES_PARTES[it.num] + ' › ' + it.curto) : 'Organize depois em A organizar'}</div></div>
+      ${it ? `<button class="cam-soltar" data-a="cam-soltar">Soltar</button>` : ''}
+    </div>
+    <div class="visor">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="msg ${S.cam.pronta && !S.cam.erro ? 'oculto' : ''}" id="cam-msg">${S.cam.erro ? esc(S.cam.erro) : 'Abrindo a câmera…'}</div>
+      <div class="res ${S.cam.res ? '' : 'oculto'}" id="cam-res">${S.cam.res ? `${S.cam.res.w}×${S.cam.res.h}` : ''}</div>
+      <div class="flash" id="flash"></div>
+    </div>
+    <div class="cam-base">
+      <div class="cam-tira" id="cam-tira">${tiraCamera(a)}</div>
+      <div class="cam-acoes">
+        <span style="width:96px" aria-hidden="true"></span>
+        <button class="disparo" data-a="cam-disparar" aria-label="Tirar foto"></button>
+        <button class="cam-pronto" id="cam-pronto" data-a="cam-pronto">Pronto</button>
+      </div>
+      <div class="cam-extra">
+        <button data-a="cam-nativa">${I.camera(18)}Câmera do celular</button>
+        <button data-a="cam-galeria">${I.galeria}Galeria</button>
+        <button data-a="cam-lanterna" id="cam-lanterna" class="${cam.temLanterna() ? '' : 'oculto'}">${I.lanterna}Lanterna</button>
+      </div>
+    </div>
+  </div>`;
+}
+function tiraCamera(a) {
+  const n = a ? a.fotos.length : 0;
+  return (a ? a.fotos.map((id) => `<span class="mini">${img(id)}</span>`).join('') : '') + `<span class="cont">${n}/${MAX_FOTOS} fotos</span>`;
+}
+function atualizarCamera() {
+  const a = anotPorId(S.editId);
+  const t = document.getElementById('cam-tira');
+  if (t) t.innerHTML = tiraCamera(a);
+  const p = document.getElementById('cam-pronto');
+  if (p) { const tem = a && a.fotos.length; p.style.background = tem ? '#fff' : '#2A3036'; p.style.color = tem ? '#1C1F23' : '#8A9099'; }
+  const msg = document.getElementById('cam-msg');
+  if (msg) { msg.classList.toggle('oculto', S.cam.pronta && !S.cam.erro); msg.textContent = S.cam.erro || 'Abrindo a câmera…'; }
+  const res = document.getElementById('cam-res');
+  if (res && S.cam.res) { res.classList.remove('oculto'); res.textContent = `${S.cam.res.w}×${S.cam.res.h}`; }
+  const l = document.getElementById('cam-lanterna');
+  if (l) { l.classList.toggle('oculto', !cam.temLanterna()); l.style.background = S.cam.lanterna ? '#FFC000' : ''; l.style.color = S.cam.lanterna ? '#1C1F23' : ''; }
+  carregarMiniaturas();
+}
+async function iniciarCamera() {
+  S.cam.pronta = false; S.cam.erro = ''; S.cam.res = null; S.cam.lanterna = false;
+  atualizarCamera();
+  const v = document.getElementById('video');
+  try {
+    S.cam.res = await cam.abrir(v);
+    if (S.tela !== 'camera') { cam.fechar(); return; }
+    S.cam.pronta = true;
+  } catch (e) {
+    S.cam.erro = 'Não deu para abrir a câmera aqui. Use o botão da câmera do celular, ao lado do disparo, ou a Galeria.';
+  }
+  atualizarCamera();
+}
+
+function fotosEditaveis(a, permitirMais) {
+  return `<div class="grade4">${a.fotos.map((id, k) => `
+    <div class="quad ${k === 0 ? 'principal' : ''}">
+      <button style="all:unset;display:block;width:100%;height:100%;cursor:pointer" data-a="foto-principal" data-id="${esc(id)}" aria-label="Foto ${k + 1}: usar como principal">${img(id)}</button>
+      ${k === 0 ? '<span class="estrela">Principal</span>' : ''}
+      <button class="remover" data-a="foto-remover" data-id="${esc(id)}" aria-label="Remover foto ${k + 1}">${I.x(16)}</button>
+    </div>`).join('')}
+    ${permitirMais && a.fotos.length < MAX_FOTOS ? `<button class="quad-add" data-a="nota-mais" aria-label="Tirar mais fotos">${I.mais}</button>` : ''}
+  </div>`;
+}
+function chips(lista, atual, acao) {
+  return lista.map(([k, rot, cor]) => {
+    const sel = atual === k;
+    return `<button class="chip ${sel ? 'sel' : ''}" style="${sel ? `background:${cor};border-color:${cor}` : ''}" data-a="${acao}" data-id="${esc(k)}">${rot}</button>`;
+  }).join('');
+}
+
+function telaNota() {
+  const a = anotPorId(S.editId);
+  if (!a) return telaCarregando();
+  const it = a.itemId ? itensAtuais().porId.get(a.itemId) : null;
+  const editando = !a.rascunho;
+  return `<div class="tela branca">
+    <header style="padding:calc(16px + var(--topo)) 16px 12px;border-bottom:1px solid #E3E6EA">
+      <div class="rotulo">${it ? esc(NOMES_PARTES[it.num] + ' › ' + it.curto) : 'Registro livre'}</div>
+      <h1 style="margin:4px 0 0;font-size:21px;line-height:1.25;font-weight:800">${editando ? 'Editar registro' : it ? 'Anotar neste item' : 'O que você viu?'}</h1>
+    </header>
+    <div class="rolagem"><div class="pad" style="gap:18px">
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Fotos (${a.fotos.length}/${MAX_FOTOS}) · toque para escolher a principal</div>
+        ${fotosEditaveis(a, true)}
+        <button class="chip ${a.destaque ? 'sel' : ''}" style="${a.destaque ? 'background:#FFC000;border-color:#FFC000;color:#1C1F23' : ''}" data-a="destaque">${a.destaque ? '★ Foto de capa da seção' : '☆ Usar como foto de capa da seção'}</button>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:6px">
+        <label class="rot" for="texto">Comentário (opcional)</label>
+        <textarea id="texto" rows="3" placeholder="Ex.: fio exposto saindo do eletroduto">${esc(a.texto)}</textarea>
+        <div class="ajuda">Dá para ditar pelo microfone do teclado.</div>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Como está? (opcional)</div>
+        <div class="grade3">${chips(ESTADOS, a.estado, 'estado')}</div>
+        ${a.estado === 'irr' ? `<div class="grade2">${chips(CLASSES, a.classe, 'classe')}</div>` : ''}
+      </section>
+    </div></div>
+    <div class="rodape">
+      ${editando ? `<button class="btn btn-escuro btn-grande" data-a="nota-concluir">Concluir</button>`
+        : it ? `<button class="btn btn-escuro btn-grande" data-a="salvar-item">Salvar no item</button>`
+        : `<button class="btn btn-escuro btn-grande" data-a="salvar-depois">Guardar e organizar depois</button>
+           <button class="btn btn-borda largo" data-a="organizar-agora">Organizar agora</button>`}
+    </div>
+  </div>`;
+}
+
+function telaInbox() {
+  const lista = aOrganizar();
+  const sug = S.ultimaParte ? nomeParte(S.ultimaParte) : '';
+  const marcados = lista.filter((a) => S.marcados.has(a.id));
+  const totalFotos = marcados.reduce((s, a) => s + a.fotos.length, 0);
+  const pode = marcados.length >= 2 && totalFotos <= MAX_FOTOS;
+  return `<div class="tela">
+    <header style="background:#fff;padding:calc(16px + var(--topo)) 16px 16px;border-bottom:1px solid #E3E6EA">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <h1 style="margin:0;font-size:22px;font-weight:800">A organizar</h1>
+        ${lista.length > 1 ? `<button class="btn btn-leve" style="min-height:40px" data-a="alternar-selecao">${S.selecionando ? 'Cancelar' : 'Juntar'}</button>` : ''}
+      </div>
+      <p style="margin:6px 0 0;font-size:13px;color:#5F6670;line-height:1.4">${S.selecionando ? 'Marque os registros que são da mesma coisa. Eles viram um só, com até 8 fotos.' : 'Registros feitos fora do roteiro. Só entram no laudo depois de ganhar parte e verificação.'}</p>
+    </header>
+    <div class="rolagem"><div class="pad" style="gap:12px">
+      ${lista.map((a) => {
+        const sel = S.marcados.has(a.id);
+        return `<article class="cartao" style="${sel ? 'border:2px solid #FFC000' : ''}">
+          <div style="display:flex;align-items:center;gap:10px">
+            ${S.selecionando ? `<button data-a="marcar-reg" data-id="${esc(a.id)}" aria-label="Selecionar registro das ${horaMin(a.criadoEm)}" style="width:30px;height:30px;border-radius:8px;border:2px solid ${sel ? '#FFC000' : '#8A9099'};background:${sel ? '#FFC000' : '#fff'};font-weight:800;padding:0">${sel ? '✓' : ''}</button>` : ''}
+            <span style="font-size:14px;font-weight:800">${horaMin(a.criadoEm)}</span>
+            <span style="font-size:13px;color:#5F6670">${plural(a.fotos.length, 'foto', 'fotos')}</span>
+          </div>
+          <div class="tiras">${a.fotos.slice(0, 4).map((id) => `<span class="tile">${img(id)}</span>`).join('')}${a.fotos.length > 4 ? `<span class="mais">+${a.fotos.length - 4}</span>` : ''}</div>
+          <p style="margin:0;font-size:15px;line-height:1.4;${a.texto ? '' : 'color:#5F6670;font-style:italic'}">${esc(a.texto || 'Sem comentário')}</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span style="font-size:13px;color:#5F6670;line-height:1.35">${sug ? `Sugestão: <b style="color:#1C1F23">${esc(sug)}</b>` : ''}</span>
+            ${S.selecionando ? '' : `<button class="btn btn-escuro" style="min-height:44px;flex:none" data-a="organizar" data-id="${esc(a.id)}">Organizar</button>`}
+          </div>
+        </article>`;
+      }).join('')}
+      ${lista.length ? '' : `<div style="text-align:center;padding:48px 16px;color:#5F6670"><div style="font-size:17px;font-weight:800;color:#1C1F23">Tudo organizado</div><p style="margin:6px 0 0;font-size:14px;line-height:1.45">Use o botão amarelo para registrar o que aparecer na sua frente.</p></div>`}
+    </div></div>
+    ${S.selecionando ? `<div class="rodape"><button class="btn btn-grande ${pode ? 'btn-escuro' : 'inativo'}" data-a="juntar">${marcados.length < 2 ? 'Marque 2 ou mais registros' : totalFotos > MAX_FOTOS ? `Passa de ${MAX_FOTOS} fotos (${totalFotos})` : `Juntar ${marcados.length} registros · ${totalFotos} fotos`}</button></div>` : nav('inbox')}
+  </div>`;
+}
+
+function telaOrganizar() {
+  const o = S.org;
+  const a = o && anotPorId(o.id);
+  if (!a) return telaInbox();
+  const { partes, itens } = itensAtuais();
+  const m = marcas();
+  const sug = S.ultimaParte;
+  const pronto = o.num && o.item;
+  return `<div class="tela branca">
+    <header class="cab"><button class="voltar" data-a="ir-inbox">${I.esq}A organizar</button><span class="dir">${horaMin(a.criadoEm)} · ${plural(a.fotos.length, 'foto', 'fotos')}</span></header>
+    <div class="rolagem"><div class="pad" style="gap:16px">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${fotosEditaveis(a, false)}
+        <p style="margin:0;font-size:14px;line-height:1.4;${a.texto ? '' : 'color:#5F6670;font-style:italic'}">${esc(a.texto || 'Sem comentário')} <button class="btn btn-leve" style="min-height:34px;padding:0 10px;margin-left:4px" data-a="editar-anot" data-id="${esc(a.id)}">Editar</button></p>
+      </div>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">1 · Parte do elevador</div>
+        ${o.num ? `<div style="display:flex;align-items:center;gap:10px;background:#F4F5F7;border-radius:12px;padding:8px 8px 8px 12px">
+            <span style="flex:1;font-size:16px;font-weight:800">${esc(nomeParte(o.num))}</span>
+            <button class="btn btn-leve" style="min-height:40px" data-a="org-trocar">Trocar</button></div>`
+          : `<div class="grade2" style="gap:8px">${partes.map((p) => `<button class="parte-opcao ${p.num === sug ? 'sug' : ''}" data-a="org-parte" data-id="${p.num}"><b>${p.num} · ${esc(p.nome)}</b>${p.num === sug ? '<small>SUGERIDA</small>' : ''}</button>`).join('')}</div>`}
+      </section>
+      ${o.num ? `<section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">2 · Qual verificação?</div>
+        <div class="lista">
+          ${itens.filter((i) => i.num === o.num).map((i) => {
+            const s = SITUACOES[m[i.id] || 'pend'];
+            return `<button class="opcao ${o.item === i.id ? 'sel' : ''}" data-a="org-item" data-id="${esc(i.id)}"><span class="radio"></span><span class="nome">${esc(i.curto)}</span><span class="extra" style="color:${s.cor}">${s.rot}</span></button>`;
+          }).join('')}
+          <button class="opcao ${o.item === 'livre' ? 'sel' : ''}" data-a="org-item" data-id="livre"><span class="radio"></span><span class="nome">Não está no checklist (anotação livre)</span></button>
+        </div>
+        ${o.item === 'livre' ? `<div class="rot" style="font-size:13px;font-weight:700;color:#3B4148;margin-top:4px">Em qual seção do laudo?</div>
+          <div class="grade3">${PARTES_ELEVADOR.map((p) => `<button class="chip ${o.parteLaudo === p ? 'sel' : ''}" style="${o.parteLaudo === p ? 'background:#1C1F23;border-color:#1C1F23' : ''};font-size:13px" data-a="org-parte-laudo" data-id="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">3 · Como está?</div>
+        <div class="grade3">${chips(ESTADOS, o.estado, 'org-estado')}</div>
+        ${o.estado === 'irr' ? `<div class="grade2">${chips(CLASSES, o.classe, 'org-classe')}</div>` : ''}
+      </section>` : ''}
+      <button class="btn btn-perigo" style="align-self:flex-start;min-height:40px" data-a="org-excluir">Excluir registro</button>
+    </div></div>
+    <div class="rodape"><button class="btn btn-grande ${pronto ? 'btn-escuro' : 'inativo'}" data-a="org-salvar">${!o.num ? 'Escolha a parte' : !o.item ? 'Escolha a verificação' : 'Salvar anotação'}</button></div>
+  </div>`;
+}
+
+function estadoEnvioHtml() {
+  const p = pendencias();
+  const linhas = [];
+  if (!api.configurado()) linhas.push('Servidor não configurado: o app está em modo demonstração.');
+  else {
+    linhas.push(navigator.onLine ? 'Com internet.' : 'Sem internet agora. O envio recomeça sozinho quando o sinal voltar e o app estiver aberto.');
+    linhas.push(p.total ? `Falta enviar: ${plural(p.fotos, 'foto', 'fotos')} e ${plural(p.anots, 'anotação', 'anotações')}.` : 'Tudo enviado para a planilha.');
+    if (S.sync.rodando) linhas.push('Enviando agora…');
+    if (S.sync.erro) linhas.push('Último erro: ' + S.sync.erro);
+    if (S.sync.ultima) linhas.push('Último envio completo às ' + horaMin(S.sync.ultima) + '.');
+  }
+  return `<div class="aviso ${S.sync.erro ? 'erro' : ''}">${linhas.map(esc).join('<br>')}</div>`;
+}
+function telaConfig() {
+  return `<div class="tela branca">
+    <header class="cab"><button class="voltar" data-a="${S.sel.elevador ? 'ir-roteiro' : 'ir-inicio'}">${I.esq}Voltar</button><span class="dir">Versão ${VERSAO_APP}</span></header>
+    <div class="rolagem"><div class="pad" style="gap:18px">
+      <h1 class="titulo">Configurações</h1>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">Envio</div>
+        <div id="cfg-estado">${estadoEnvioHtml()}</div>
+        <button class="btn btn-escuro" data-a="sync-agora">Enviar agora</button>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">Câmera do botão amarelo</div>
+        <div class="lista">
+          <button class="opcao ${S.cfg.camModo !== 'celular' ? 'sel' : ''}" data-a="cfg-cam" data-id="app"><span class="radio"></span><span class="nome"><b>Câmera do app</b><br><span class="ajuda">Várias fotos seguidas sem sair da tela.</span></span></button>
+          <button class="opcao ${S.cfg.camModo === 'celular' ? 'sel' : ''}" data-a="cfg-cam" data-id="celular"><span class="radio"></span><span class="nome"><b>Câmera do celular</b><br><span class="ajuda">Resolução máxima do aparelho, uma foto por vez.</span></span></button>
+        </div>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">Servidor</div>
+        <label class="rot" for="cfg-url">Endereço do servidor (Apps Script)</label>
+        <input id="cfg-url" type="url" value="${esc(S.cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+        <label class="rot" for="cfg-chave">Chave de acesso</label>
+        <input id="cfg-chave" type="password" value="${esc(S.cfg.chave)}" autocomplete="off">
+        <div class="grade2"><button class="btn btn-escuro" data-a="cfg-salvar">Salvar</button><button class="btn btn-leve" data-a="cfg-testar">Testar conexão</button></div>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">Espaço no celular</div>
+        <div class="aviso" id="cfg-espaco">Calculando…</div>
+        <button class="btn btn-leve" data-a="cfg-limpar">Apagar do celular as fotos já enviadas</button>
+        <div class="ajuda">As fotos ficam guardadas no Drive. Aqui ficam só as miniaturas.</div>
+      </section>
+    </div></div>
+  </div>`;
+}
+async function mostrarEspaco() {
+  const el = document.getElementById('cfg-espaco');
+  if (!el) return;
+  const fotos = [...S.fotos.values()];
+  const total = fotos.reduce((s, f) => s + (f.tamanho || 0), 0);
+  const enviadas = fotos.filter((f) => f.enviada).length;
+  let txt = `${plural(fotos.length, 'foto guardada', 'fotos guardadas')} no app (${(total / 1048576).toFixed(1)} MB), ${enviadas} já enviadas.`;
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const e = await navigator.storage.estimate();
+      if (e.quota) txt += ` Espaço livre para o app: ${((e.quota - e.usage) / 1073741824).toFixed(1)} GB.`;
+    }
+  } catch (e) { /* ignora */ }
+  el.textContent = txt;
+}
+
+// ---------- Desenho ----------
+function desenhar() {
+  if (S.tela === 'camera' && telaDesenhada === 'camera') { atualizarCamera(); return; }
+  const rol = raiz.querySelector('.rolagem');
+  const topo = telaDesenhada === S.tela && rol ? rol.scrollTop : 0;
+  const telas = { carregando: telaCarregando, inicio: telaInicio, roteiro: telaRoteiro, item: telaItem, camera: telaCamera, nota: telaNota, inbox: telaInbox, organizar: telaOrganizar, config: telaConfig };
+  raiz.innerHTML = (telas[S.tela] || telaCarregando)();
+  const novo = raiz.querySelector('.rolagem');
+  if (novo && topo) novo.scrollTop = topo;
+  telaDesenhada = S.tela;
+  carregarMiniaturas();
+  if (S.tela === 'config') mostrarEspaco();
+}
+
+// ---------- Ações ----------
+const entradaCamera = () => document.getElementById('entrada-camera');
+const entradaGaleria = () => document.getElementById('entrada-galeria');
+
+function registrar(link) {
+  if (!S.sel.elevador) { aviso('Escolha a inspeção e o elevador primeiro.'); ir('inicio'); return; }
+  // descarta rascunhos vazios de tentativas anteriores
+  S.anot = S.anot.filter((x) => !(x.rascunho && !x.fotos.length));
+  const a = novaAnotacao(link || null);
+  S.editId = a.id;
+  S.cam = { ...S.cam, de: S.tela, link: link || null, daNota: false, nativa: S.cfg.camModo === 'celular' };
+  if (link) { const it = itensAtuais().porId.get(link); if (it) { S.ultimaParte = it.num; S.itemId = link; } }
+  if (S.cfg.camModo === 'celular') { entradaCamera().click(); return; }
+  ir('camera');
+}
+
+async function marcarItem(tipo) {
+  const it = itensAtuais().porId.get(S.itemId);
+  if (!it) return;
+  const a = novaAnotacao(it.id);
+  a.rascunho = false;
+  a.ok = tipo;
+  if (tipo === 'na') a.texto = 'Não se aplica';
+  await salvarAnot(a);
+  const prox = proximoPendente(marcas(), it.id);
+  aviso(`${tipo === 'ok' ? 'Marcado como OK' : 'Marcado como Não se aplica'}.${prox ? ' Fui para o próximo pendente.' : ''}`);
+  if (prox) { S.itemId = prox.id; S.aberta = prox.num; S.ultimaParte = prox.num; }
+  desenhar();
+}
+
+function abrirOrganizar(id) {
+  const a = anotPorId(id);
+  if (!a) return;
+  const it = a.itemId ? itensAtuais().porId.get(a.itemId) : null;
+  S.org = { id, num: a.parteNum || (it ? it.num : ''), item: a.itemId || (a.livre ? 'livre' : ''), estado: a.estado || '', classe: a.classe || '', parteLaudo: a.parteLaudo || '' };
+  ir('organizar');
+}
+
+const acoes = {
+  'ir-inicio': () => { S.escolhaInsp = S.sel.inspecao || S.escolhaInsp; ir('inicio'); },
+  'ir-roteiro': () => { if (!S.sel.elevador) { ir('inicio'); return; } ir('roteiro'); },
+  'ir-inbox': () => { S.selecionando = false; S.marcados.clear(); ir('inbox'); },
+  'ir-config': () => ir('config'),
+  'atualizar-lista': async () => {
+    if (!navigator.onLine) { aviso('Sem internet agora.'); return; }
+    aviso('Atualizando…');
+    try { await baixarConfig(); aviso('Lista atualizada.'); } catch (e) { aviso('Não deu para atualizar: ' + e.message); }
+    desenhar();
+  },
+  'escolher-insp': (id) => { S.escolhaInsp = id; desenhar(); },
+  'escolher-elev': async (id) => {
+    S.sel = { inspecao: S.escolhaInsp, elevador: id };
+    await db.kvGravar('selecao', S.sel);
+    cacheItens.chave = '';
+    const nx = proximoPendente(marcas(), null);
+    S.aberta = nx ? nx.num : '';
+    S.ultimaParte = nx ? nx.num : '';
+    ir('roteiro');
+    baixarRemotas(S.sel.inspecao);
+  },
+  'novo-elev': async () => {
+    const campo = document.getElementById('novo-elev');
+    const nome = (campo && campo.value || '').trim();
+    const insp = S.inspecoes.find((i) => i.id === S.escolhaInsp);
+    if (!nome || !insp) { aviso('Escreva o nome do elevador.'); return; }
+    const e = { id: novoId(), idCliente: insp.idCliente, nome, tipo: 'Tração com Casa de Máquinas', dataHora: agoraBR(), enviado: insp.id === 'demo' };
+    S.elevLocais.push(e);
+    S.elevadores.push(e);
+    await db.gravar('elevadores', e);
+    agendarSync();
+    aviso('Elevador adicionado.');
+    desenhar();
+  },
+  'alternar-parte': (num) => { S.aberta = S.aberta === num ? '' : num; desenhar(); },
+  'abrir-item': (id) => { const it = itensAtuais().porId.get(id); S.itemId = id; if (it) { S.aberta = it.num; S.ultimaParte = it.num; } ir('item'); },
+  'foto-item': (id) => registrar(id),
+  'marcar': (tipo) => marcarItem(tipo),
+  'desmarcar': async (id) => { const a = anotPorId(id); if (a) await excluirAnot(a); desenhar(); },
+  'item-ant': () => { const { itens } = itensAtuais(); const k = itens.findIndex((i) => i.id === S.itemId); const it = itens[(k - 1 + itens.length) % itens.length]; S.itemId = it.id; S.aberta = it.num; S.ultimaParte = it.num; desenhar(); },
+  'item-prox': () => { const { itens } = itensAtuais(); const k = itens.findIndex((i) => i.id === S.itemId); const it = itens[(k + 1) % itens.length]; S.itemId = it.id; S.aberta = it.num; S.ultimaParte = it.num; desenhar(); },
+  'registrar': () => registrar(null),
+
+  'cam-fechar': async () => {
+    const a = anotPorId(S.editId);
+    if (S.cam.daNota) { ir('nota', false); return; }
+    if (a && a.fotos.length) {
+      if (!(await perguntar(`Descartar ${plural(a.fotos.length, 'foto', 'fotos')} deste registro?`, 'Descartar', 'Continuar', true))) return;
+      await excluirAnot(a);
+    } else if (a) {
+      S.anot = S.anot.filter((x) => x !== a);
+    }
+    ir(S.cam.de || 'roteiro', false);
+  },
+  'cam-soltar': () => {
+    const a = anotPorId(S.editId);
+    S.cam.link = null;
+    if (a) { a.itemId = null; a.parteNum = ''; a.parteLaudo = ''; salvarAnot(a); }
+    telaDesenhada = '';
+    desenhar();
+    iniciarCamera();
+  },
+  'cam-disparar': async () => {
+    const a = anotPorId(S.editId);
+    if (!a) return;
+    if (a.fotos.length >= MAX_FOTOS) { aviso(`Limite de ${MAX_FOTOS} fotos. Toque em Pronto.`); return; }
+    if (!S.cam.pronta) { aviso('A câmera ainda não está pronta.'); return; }
+    const f = document.getElementById('flash');
+    if (f) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+    try {
+      const v = document.getElementById('video');
+      const foto = await cam.fotografar(v);
+      await adicionarFoto(a, foto.blob, { w: foto.w, h: foto.h });
+      atualizarCamera();
+    } catch (e) { aviso('Não deu para tirar a foto: ' + e.message); }
+  },
+  'cam-pronto': () => {
+    const a = anotPorId(S.editId);
+    if (!a || !a.fotos.length) { aviso('Tire pelo menos uma foto.'); return; }
+    ir('nota', false);
+  },
+  'cam-nativa': () => { S.cam.nativa = true; entradaCamera().click(); },
+  'cam-galeria': () => { entradaGaleria().click(); },
+  'cam-lanterna': async () => { S.cam.lanterna = await cam.alternarLanterna(); atualizarCamera(); },
+
+  'foto-principal': async (id) => {
+    const a = anotPorId(S.tela === 'organizar' ? S.org.id : S.editId);
+    if (!a) return;
+    a.fotos = [id, ...a.fotos.filter((x) => x !== id)];
+    await salvarAnot(a);
+    desenhar();
+  },
+  'foto-remover': async (id) => {
+    const a = anotPorId(S.tela === 'organizar' ? S.org.id : S.editId);
+    if (!a) return;
+    if (!(await perguntar('Remover esta foto?', 'Remover', 'Cancelar', true))) return;
+    a.fotos = a.fotos.filter((x) => x !== id);
+    await removerFotoDados(id);
+    await salvarAnot(a);
+    desenhar();
+  },
+  'nota-mais': () => {
+    const a = anotPorId(S.editId);
+    if (!a) return;
+    S.cam = { ...S.cam, daNota: true, link: a.itemId };
+    if (S.cfg.camModo === 'celular') { entradaCamera().click(); return; }
+    ir('camera', false);
+  },
+  'destaque': async () => { const a = anotPorId(S.editId); a.destaque = !a.destaque; await salvarAnot(a); desenhar(); },
+  'estado': async (k) => { const a = anotPorId(S.editId); a.estado = a.estado === k ? '' : k; if (a.estado !== 'irr') a.classe = ''; await salvarAnot(a); desenhar(); },
+  'classe': async (k) => { const a = anotPorId(S.editId); a.classe = a.classe === k ? '' : k; await salvarAnot(a); desenhar(); },
+  'salvar-item': async () => {
+    const a = anotPorId(S.editId);
+    a.rascunho = false;
+    await salvarAnot(a);
+    S.itemId = a.itemId;
+    aviso('Anotação salva no item.');
+    ir('item', false);
+  },
+  'salvar-depois': async () => {
+    const a = anotPorId(S.editId);
+    a.rascunho = false;
+    await salvarAnot(a);
+    aviso('Guardado em A organizar. Siga a inspeção.');
+    const volta = ['inbox', 'item'].includes(S.cam.de) ? S.cam.de : 'roteiro';
+    ir(volta, false);
+  },
+  'organizar-agora': async () => {
+    const a = anotPorId(S.editId);
+    a.rascunho = false;
+    await salvarAnot(a);
+    abrirOrganizar(a.id);
+  },
+  'nota-concluir': async () => {
+    const a = anotPorId(S.editId);
+    await salvarAnot(a);
+    if (S.voltarDaEdicao === 'organizar' && S.org) { ir('organizar', false); return; }
+    if (a.itemId) { S.itemId = a.itemId; ir('item', false); return; }
+    ir('inbox', false);
+  },
+  'editar-anot': (id) => { S.voltarDaEdicao = S.tela; S.editId = id; ir('nota'); },
+
+  'alternar-selecao': () => { S.selecionando = !S.selecionando; S.marcados.clear(); desenhar(); },
+  'marcar-reg': (id) => { if (S.marcados.has(id)) S.marcados.delete(id); else S.marcados.add(id); desenhar(); },
+  'juntar': async () => {
+    const lista = aOrganizar().filter((a) => S.marcados.has(a.id));
+    const total = lista.reduce((s, a) => s + a.fotos.length, 0);
+    if (lista.length < 2) { aviso('Marque 2 ou mais registros.'); return; }
+    if (total > MAX_FOTOS) { aviso(`Passa de ${MAX_FOTOS} fotos. Marque menos registros.`); return; }
+    const [alvo, ...outros] = lista;
+    for (const o of outros) {
+      for (const id of o.fotos) { const f = S.fotos.get(id); if (f) { f.anotId = alvo.id; await db.gravar('fotos', f); } }
+      alvo.fotos = alvo.fotos.concat(o.fotos);
+      if (o.texto) alvo.texto = [alvo.texto, o.texto].filter(Boolean).join(' / ');
+      if (!alvo.estado && o.estado) alvo.estado = o.estado;
+      o.fotos = [];
+      await excluirAnot(o);
+    }
+    await salvarAnot(alvo);
+    S.selecionando = false;
+    S.marcados.clear();
+    aviso(`${lista.length} registros viraram um só, com ${plural(total, 'foto', 'fotos')}.`);
+    desenhar();
+  },
+  'organizar': (id) => abrirOrganizar(id),
+  'org-parte': (num) => { S.org.num = num; S.org.item = ''; S.org.parteLaudo = PARTE_LAUDO_PADRAO[num] || ''; S.ultimaParte = num; desenhar(); },
+  'org-trocar': () => { S.org.num = ''; S.org.item = ''; desenhar(); },
+  'org-item': (id) => { S.org.item = id; if (id === 'livre' && !S.org.parteLaudo) S.org.parteLaudo = PARTE_LAUDO_PADRAO[S.org.num] || ''; desenhar(); },
+  'org-parte-laudo': (p) => { S.org.parteLaudo = p; desenhar(); },
+  'org-estado': (k) => { S.org.estado = S.org.estado === k ? '' : k; if (S.org.estado !== 'irr') S.org.classe = ''; desenhar(); },
+  'org-classe': (k) => { S.org.classe = S.org.classe === k ? '' : k; desenhar(); },
+  'org-salvar': async () => {
+    const o = S.org;
+    if (!o.num) { aviso('Escolha a parte do elevador.'); return; }
+    if (!o.item) { aviso('Escolha a verificação.'); return; }
+    const a = anotPorId(o.id);
+    const it = o.item !== 'livre' ? itensAtuais().porId.get(o.item) : null;
+    a.itemId = it ? it.id : null;
+    a.livre = !it;
+    a.parteNum = o.num;
+    a.parteLaudo = it ? it.parteElevador : o.parteLaudo;
+    a.estado = o.estado;
+    a.classe = o.classe;
+    await salvarAnot(a);
+    S.ultimaParte = o.num;
+    aviso(`Salvo em ${NOMES_PARTES[o.num] || o.num} › ${it ? it.curto : 'anotação livre'}.`);
+    S.org = null;
+    ir(aOrganizar().length ? 'inbox' : 'roteiro', false);
+  },
+  'org-excluir': async () => {
+    const a = anotPorId(S.org.id);
+    if (!a || !(await perguntar('Excluir este registro e as fotos dele?', 'Excluir', 'Cancelar', true))) return;
+    await excluirAnot(a);
+    S.org = null;
+    aviso('Registro excluído.');
+    ir('inbox', false);
+  },
+
+  'sync-agora': () => { if (!navigator.onLine) { aviso('Sem internet agora.'); return; } sincronizar(); },
+  'cfg-cam': async (modo) => { S.cfg.camModo = modo; await db.kvGravar('cfg', S.cfg); desenhar(); },
+  'cfg-salvar': async () => {
+    S.cfg.url = document.getElementById('cfg-url').value.trim();
+    S.cfg.chave = document.getElementById('cfg-chave').value.trim();
+    await db.kvGravar('cfg', S.cfg);
+    api.configurar(S.cfg);
+    aviso('Salvo.');
+    if (api.configurado() && navigator.onLine) {
+      try { await baixarConfig(); aviso('Conectado. Lista de inspeções atualizada.'); } catch (e) { aviso('Salvo, mas não conectou: ' + e.message); }
+      if (S.sel.inspecao === 'demo') { S.sel = { inspecao: '', elevador: '' }; await db.kvGravar('selecao', S.sel); }
+    }
+    desenhar();
+  },
+  'cfg-testar': async () => {
+    const url = document.getElementById('cfg-url').value.trim();
+    const chave = document.getElementById('cfg-chave').value.trim();
+    api.configurar({ url, chave });
+    try { await api.chamar('ping'); aviso('Conexão funcionando.'); } catch (e) { aviso('Falhou: ' + e.message); }
+    api.configurar(S.cfg);
+  },
+  'cfg-limpar': async () => {
+    const enviadas = [...S.fotos.values()].filter((f) => f.enviada);
+    if (!enviadas.length) { aviso('Nenhuma foto enviada para apagar.'); return; }
+    if (!(await perguntar(`Apagar do celular ${plural(enviadas.length, 'foto já enviada', 'fotos já enviadas')}? Elas continuam no Drive.`, 'Apagar', 'Cancelar', true))) return;
+    for (const f of enviadas) await db.apagar('blobs', f.id);
+    aviso('Fotos apagadas do celular. As miniaturas continuam.');
+    mostrarEspaco();
+  },
+};
+
+async function arquivosEscolhidos(ev) {
+  const arquivos = [...(ev.target.files || [])];
+  ev.target.value = '';
+  if (!arquivos.length) return;
+  const a = anotPorId(S.editId);
+  if (!a) return;
+  let n = 0;
+  for (const f of arquivos) {
+    if (a.fotos.length >= MAX_FOTOS) { aviso(`Só cabem ${MAX_FOTOS} fotos por registro.`); break; }
+    if (await adicionarFoto(a, f)) n++;
+  }
+  if (S.tela === 'camera') { atualizarCamera(); if (n) aviso(plural(n, 'foto adicionada', 'fotos adicionadas') + '.'); return; }
+  ir('nota', false);
+}
+
+// ---------- Início ----------
+async function iniciar() {
+  raiz = document.getElementById('app');
+  desenhar();
+  await db.abrir();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  const padrao = (window.APP_CONFIG && window.APP_CONFIG.apiUrl) || '';
+  S.cfg = { url: padrao, chave: '', camModo: 'app', ...(await db.kvLer('cfg', {})) };
+  if (!S.cfg.url) S.cfg.url = padrao;
+  api.configurar(S.cfg);
+  S.exclusoes = new Set(await db.kvLer('exclusoes', []));
+  S.elevLocais = await db.todos('elevadores');
+
+  const conf = await db.kvLer('config', null);
+  if (conf) {
+    S.checklist = conf.checklist && conf.checklist.length ? conf.checklist : SEED_CHECKLIST;
+    S.inspecoes = conf.inspecoes || [];
+    S.elevadores = mesclarElevadores(conf.elevadores || []);
+    S.baixadoEm = conf.baixadoEm || 0;
+  }
+  if (!api.configurado()) {
+    // Demonstração só quando o checklist vem junto com o app (versão de teste).
+    S.inspecoes = SEED_CHECKLIST.length ? DEMO.inspecoes : [];
+    S.elevadores = SEED_CHECKLIST.length ? DEMO.elevadores.concat(S.elevLocais.filter((e) => e.idCliente === 'demo')) : [];
+  }
+
+  S.anot = await db.todos('anotacoes');
+  for (const f of await db.todos('fotos')) S.fotos.set(f.id, f);
+  // Rascunhos que ficaram pela metade (app fechou no meio) vão para A organizar.
+  for (const a of S.anot) {
+    a.fotos = a.fotos.filter((id) => S.fotos.has(id));
+    if (a.rascunho && a.fotos.length) { a.rascunho = false; await db.gravar('anotacoes', a); }
+  }
+  S.anot = S.anot.filter((a) => !(a.rascunho && !a.fotos.length));
+  S.remotas = await db.todos('remotas');
+
+  S.sel = await db.kvLer('selecao', { inspecao: '', elevador: '' });
+  const okSel = S.inspecoes.some((i) => i.id === S.sel.inspecao) && S.elevadores.some((e) => e.id === S.sel.elevador);
+  if (!okSel) S.sel = { inspecao: '', elevador: '' };
+  S.escolhaInsp = S.sel.inspecao;
+
+  raiz.addEventListener('click', (ev) => {
+    const el = ev.target.closest('[data-a]');
+    if (!el || !raiz.contains(el)) return;
+    const f = acoes[el.dataset.a];
+    if (f) { ev.preventDefault(); f(el.dataset.id); }
+  });
+  document.getElementById('toast').addEventListener('click', (ev) => { const el = ev.target.closest('[data-a]'); if (el && acoes[el.dataset.a]) acoes[el.dataset.a](el.dataset.id); });
+  raiz.addEventListener('input', (ev) => {
+    if (ev.target.id === 'texto') {
+      const a = anotPorId(S.editId);
+      if (a) { a.texto = ev.target.value; clearTimeout(timersTexto.get(a.id)); timersTexto.set(a.id, setTimeout(() => salvarAnot(a), 600)); }
+    }
+  });
+  raiz.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'novo-elev') acoes['novo-elev'](); });
+  entradaCamera().addEventListener('change', arquivosEscolhidos);
+  entradaGaleria().addEventListener('change', arquivosEscolhidos);
+  window.addEventListener('online', () => { desenharSelo(); agendarSync(500); });
+  window.addEventListener('offline', desenharSelo);
+  window.addEventListener('popstate', () => voltar());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) agendarSync(800); else if (S.tela === 'camera') cam.fechar(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.tela === 'camera') iniciarCamera(); });
+
+  if (S.sel.elevador) {
+    const nx = proximoPendente(marcas(), null);
+    S.aberta = nx ? nx.num : '';
+    S.ultimaParte = nx ? nx.num : '';
+    ir('roteiro', false);
+  } else {
+    ir('inicio', false);
+  }
+
+  if (api.configurado() && navigator.onLine) {
+    if (!S.baixadoEm || Date.now() - S.baixadoEm > 6 * 3600 * 1000) {
+      baixarConfig().then(() => { if (['inicio', 'roteiro'].includes(S.tela)) desenhar(); }).catch(() => {});
+    }
+    if (S.sel.inspecao) baixarRemotas(S.sel.inspecao);
+    agendarSync(1200);
+  }
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+iniciar().catch((e) => {
+  document.getElementById('app').innerHTML = `<div class="pad"><div class="aviso erro">O app não conseguiu abrir: ${esc(e.message || e)}</div></div>`;
+});
