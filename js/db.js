@@ -8,11 +8,12 @@
 //   blobs      a imagem original de cada foto
 //   thumbs     miniatura de cada foto, para mostrar nas listas
 //   remotas    anotações que já estavam na planilha (feitas no AppSheet), por inspeção
-//   elevadores elevadores cadastrados no app, ainda não enviados
+//   elevadores elevadores cadastrados ou editados no app
+//   inspecoes  edifícios (inspeções) cadastrados no app
 
 const NOME = 'inspecao-meuelevador';
-const VERSAO = 1;
-const LOJAS = { kv: 'k', anotacoes: 'id', fotos: 'id', blobs: 'id', thumbs: 'id', remotas: 'id', elevadores: 'id' };
+const VERSAO = 2;
+const LOJAS = { kv: 'k', anotacoes: 'id', fotos: 'id', blobs: 'id', thumbs: 'id', remotas: 'id', elevadores: 'id', inspecoes: 'id' };
 let banco = null;
 
 export function abrir() {

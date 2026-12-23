@@ -6,7 +6,7 @@ import * as db from './db.js';
 import * as api from './api.js';
 import * as cam from './camera.js';
 
-const VERSAO_APP = '1.0.0';
+const VERSAO_APP = '1.1.0';
 const MAX_FOTOS = 8;
 
 const NOMES_PARTES = {
@@ -28,6 +28,13 @@ const DEMO = {
     { id: 'demo-servico', idCliente: 'demo', nome: 'Elevador Serviço', tipo: 'Tração com Casa de Máquinas' },
   ],
 };
+const TIPOS_PADRAO = ['Tração com Casa de Máquinas', 'Tração MRLS', 'Hidráulico', 'Plataforma Fuso / Hidráulico'];
+const ROTULO_TIPO = {
+  'Tração com Casa de Máquinas': 'Com casa de máquinas', 'Tração MRLS': 'Sem casa de máquinas (MRL)',
+  'Hidráulico': 'Hidráulico', 'Plataforma Fuso / Hidráulico': 'Plataforma de acessibilidade',
+};
+const rotuloTipo = (t) => ROTULO_TIPO[t] || t || 'Com casa de máquinas';
+const SERVICOS_PADRAO = [{ id: '4', nome: 'Auditoria Técnica' }, { id: '3', nome: 'Reinspeção' }, { id: '5', nome: 'Recebimento' }, { id: '2', nome: 'Modernização' }, { id: '1', nome: 'Cabos de Tração' }];
 const ESTADOS = [['irr', 'Irregular', '#B3261E'], ['conf', 'Conforme', '#1E7A3C'], ['duv', 'Dúvida', '#6B4FA0']];
 const CLASSES = [['Manutenção', 'Manutenção', '#B3261E'], ['Modernização', 'Modernização', '#1F5FA8']];
 const SITUACOES = {
@@ -52,6 +59,9 @@ const I = {
   engrenagem: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
   nuvem: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg>`,
   galeria: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 8"/></svg>`,
+  predio: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5l8-3 8 3v16"/><path d="M9 21v-4h6v4M8 8h1M12 8h1M16 8h1M8 12h1M12 12h1M16 12h1"/></svg>`,
+  dir: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`,
+  lupa: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`,
   lanterna: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8l-1 6H9z"/><path d="M9 8h6v12a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"/><path d="M12 13v3"/></svg>`,
 };
 
@@ -79,6 +89,16 @@ const S = {
   selecionando: false,
   marcados: new Set(),
   sync: { rodando: false, erro: '', ultima: 0 },
+  tiposElevador: TIPOS_PADRAO,
+  tiposServico: SERVICOS_PADRAO,
+  miniEdif: {},
+  inspLocais: [],
+  busca: '',
+  anosAbertos: null,
+  formElev: null,
+  novoEdif: null,
+  trocaElev: false,
+  capturaEdificio: false,
 };
 const miniaturas = new Map();
 const timersTexto = new Map();
@@ -132,15 +152,21 @@ function aviso(msg) {
 }
 
 // ---------- Checklist derivado ----------
-let cacheItens = { chave: '', partes: [], itens: [], porId: new Map() };
+let cacheItens = { chave: '' };
+const cachePorTipo = new Map();
 function tipoAtual() {
   const e = S.elevadores.find((x) => x.id === S.sel.elevador);
   return (e && e.tipo) || 'Tração com Casa de Máquinas';
 }
-function itensAtuais() {
-  const tipo = tipoAtual();
+// O tipo tem checklist próprio na planilha? Se não tiver, o app usa o de casa de máquinas.
+const temChecklistProprio = (tipo) => S.checklist.some((i) => (i.tipo || '') === tipo);
+function itensAtuais() { return itensPorTipo(tipoAtual()); }
+function itensPorTipo(tipo) {
   const chave = tipo + '|' + S.checklist.length + '|' + (S.checklist[0] ? S.checklist[0].id : '');
-  if (cacheItens.chave === chave) return cacheItens;
+  if (cacheItens.chave === '' ) cachePorTipo.clear();
+  cacheItens.chave = 'ok';
+  const guardado = cachePorTipo.get(tipo);
+  if (guardado && guardado.chave === chave) return guardado;
   let lista = S.checklist.filter((i) => (i.tipo || '') === tipo);
   if (!lista.length) lista = S.checklist.filter((i) => (i.tipo || '') === 'Tração com Casa de Máquinas');
   if (!lista.length) lista = S.checklist;
@@ -153,17 +179,19 @@ function itensAtuais() {
     const raw = (itens.find((i) => i.num === num) || {}).parteInspecao || '';
     return { num, nome: NOMES_PARTES[num] || limpar(raw.replace(/^\d+\.\s*/, '')) };
   });
-  cacheItens = { chave, partes, itens, porId: new Map(itens.map((i) => [i.id, i])) };
-  return cacheItens;
+  const pronto = { chave, partes, itens, porId: new Map(itens.map((i) => [i.id, i])) };
+  cachePorTipo.set(tipo, pronto);
+  return pronto;
 }
 const nomeParte = (num) => { const p = itensAtuais().partes.find((x) => x.num === num); return p ? `${num} · ${p.nome}` : ''; };
 
 // ---------- Anotações do contexto ----------
-const doContexto = (a) => a.inspecaoId === S.sel.inspecao && a.elevadorId === S.sel.elevador;
-function anotContexto() { return S.anot.filter((a) => doContexto(a) && !a.rascunho); }
-function remotasContexto() {
+function anotContexto(insp = S.sel.inspecao, elev = S.sel.elevador) {
+  return S.anot.filter((a) => a.inspecaoId === insp && a.elevadorId === elev && !a.rascunho);
+}
+function remotasContexto(insp = S.sel.inspecao, elev = S.sel.elevador) {
   const locais = new Set(S.anot.map((a) => a.id));
-  return S.remotas.filter((r) => r.inspecaoId === S.sel.inspecao && r.elevadorId === S.sel.elevador && !locais.has(r.id) && !S.exclusoes.has(r.id));
+  return S.remotas.filter((r) => r.inspecaoId === insp && r.elevadorId === elev && !locais.has(r.id) && !S.exclusoes.has(r.id));
 }
 function aOrganizar() { return anotContexto().filter((a) => !a.itemId && !a.livre).sort((a, b) => a.criadoEm - b.criadoEm); }
 
@@ -182,12 +210,17 @@ function situacaoRemota(r) {
   return 'anot';
 }
 const PRIORIDADE = ['irr', 'duv', 'anot', 'ok', 'na'];
-function marcas() {
+function marcas(insp, elev) {
   const m = {};
   const pior = (id, k) => { if (!m[id] || PRIORIDADE.indexOf(k) < PRIORIDADE.indexOf(m[id])) m[id] = k; };
-  for (const a of anotContexto()) if (a.itemId) pior(a.itemId, situacaoLocal(a));
-  for (const r of remotasContexto()) if (r.itemId) pior(r.itemId, situacaoRemota(r));
+  for (const a of anotContexto(insp, elev)) if (a.itemId) pior(a.itemId, situacaoLocal(a));
+  for (const r of remotasContexto(insp, elev)) if (r.itemId) pior(r.itemId, situacaoRemota(r));
   return m;
+}
+function progressoElevador(insp, e) {
+  const { itens } = itensPorTipo(e.tipo || 'Tração com Casa de Máquinas');
+  const m = marcas(insp, e.id);
+  return { feitos: itens.filter((i) => m[i.id]).length, total: itens.length };
 }
 function proximoPendente(m, deId) {
   const itens = itensAtuais().itens;
@@ -299,17 +332,19 @@ async function carregarMiniaturas() {
 // ---------- Sincronização ----------
 let syncDeNovo = false;
 let timerSync;
-const ehDemo = (a) => !a || a.inspecaoId === 'demo';
+const inspDemo = (id) => id === 'demo' || S.inspLocais.some((i) => i.id === id && i.demo);
+const ehDemo = (a) => !a || inspDemo(a.inspecaoId);
 function fotosParaEnviar() {
   const demo = new Set(S.anot.filter(ehDemo).map((a) => a.id));
-  return [...S.fotos.values()].filter((f) => !f.enviada && !demo.has(f.anotId));
+  return [...S.fotos.values()].filter((f) => !f.enviada && !demo.has(f.anotId) && !(f.destino === 'edificio' && !f.inspecaoId));
 }
+const inspsParaEnviar = () => S.inspLocais.filter((i) => !i.enviado && !i.demo);
 function anotsParaEnviar() { return S.anot.filter((a) => !a.rascunho && a.sujo && !ehDemo(a)); }
 function pendencias() {
   const fotos = fotosParaEnviar().length;
   const anots = anotsParaEnviar().length;
-  const elevs = S.elevLocais.filter((e) => !e.enviado).length;
-  return { fotos, anots, total: fotos + anots + elevs + S.exclusoes.size };
+  const elevs = S.elevLocais.filter((e) => !e.enviado && !String(e.idCliente || '').startsWith('demo')).length;
+  return { fotos, anots, total: fotos + anots + elevs + inspsParaEnviar().length + S.exclusoes.size };
 }
 function agendarSync(ms = 1500) {
   clearTimeout(timerSync);
@@ -334,13 +369,32 @@ async function sincronizar() {
   S.sync.erro = '';
   desenharSelo();
   try {
-    for (const e of S.elevLocais.filter((x) => !x.enviado)) {
+    // Fotos dos edifícios novos primeiro: o caminho vai na linha da inspeção.
+    for (const f of fotosParaEnviar().filter((x) => x.destino === 'edificio')) {
+      const b = await db.ler('blobs', f.id);
+      if (!b || !b.blob) continue;
+      const base64 = await api.blobParaBase64(b.blob);
+      const r = await api.chamar('foto', { destino: 'edificio', nome: f.nome, mime: b.blob.type || 'image/jpeg', base64 }, 240000);
+      f.enviada = true;
+      f.path = r.path;
+      await db.gravar('fotos', f);
+      const insp = S.inspLocais.find((i) => i.id === f.inspecaoId);
+      if (insp) { insp.foto = r.path; insp.enviado = false; await db.gravar('inspecoes', insp); }
+      desenharSelo();
+    }
+    for (const i of inspsParaEnviar()) {
+      await api.chamar('inspecao', { dados: { id: i.id, idCliente: i.idCliente, nome: i.nome, tipoServico: i.servicoId || '4', inspetor: i.inspetor, data: i.data, foto: i.foto || '' } });
+      i.enviado = true;
+      await db.gravar('inspecoes', i);
+      desenharSelo();
+    }
+    for (const e of S.elevLocais.filter((x) => !x.enviado && !String(x.idCliente || '').startsWith('demo'))) {
       await api.chamar('elevador', { dados: { id: e.id, idCliente: e.idCliente, nome: e.nome, tipo: e.tipo, dataHora: e.dataHora } });
       e.enviado = true;
       await db.gravar('elevadores', e);
       desenharSelo();
     }
-    const fotos = fotosParaEnviar().sort((a, b) => a.criadoEm - b.criadoEm);
+    const fotos = fotosParaEnviar().filter((x) => x.destino !== 'edificio').sort((a, b) => a.criadoEm - b.criadoEm);
     for (const f of fotos) {
       if (!S.fotos.has(f.id)) continue;
       const b = await db.ler('blobs', f.id);
@@ -396,15 +450,39 @@ function desenharSelo() {
 async function baixarConfig() {
   const r = await api.chamar('config', {}, 60000);
   S.checklist = r.checklist && r.checklist.length ? r.checklist : SEED_CHECKLIST;
-  S.inspecoes = r.inspecoes || [];
+  S.inspecoes = mesclarInspecoes(r.inspecoes || []);
   S.elevadores = mesclarElevadores(r.elevadores || []);
+  S.anosAbertos = null;
+  if (r.tiposElevador && r.tiposElevador.length) S.tiposElevador = r.tiposElevador;
+  if (r.tiposServico && r.tiposServico.length) S.tiposServico = r.tiposServico;
   S.baixadoEm = Date.now();
-  await db.kvGravar('config', { checklist: S.checklist, inspecoes: S.inspecoes, elevadores: r.elevadores || [], baixadoEm: S.baixadoEm });
+  await db.kvGravar('config', { checklist: S.checklist, inspecoes: r.inspecoes || [], elevadores: r.elevadores || [], tiposElevador: S.tiposElevador, tiposServico: S.tiposServico, baixadoEm: S.baixadoEm });
   cacheItens.chave = '';
+  baixarMiniaturas();
 }
+// O que foi cadastrado ou editado no celular e ainda não subiu vale mais que a cópia do servidor.
 function mesclarElevadores(remotos) {
+  const locais = new Map(S.elevLocais.map((e) => [e.id, e]));
+  const lista = remotos.map((e) => (locais.has(e.id) && !locais.get(e.id).enviado ? locais.get(e.id) : e));
   const ids = new Set(remotos.map((e) => e.id));
-  return remotos.concat(S.elevLocais.filter((e) => !ids.has(e.id)));
+  return lista.concat(S.elevLocais.filter((e) => !ids.has(e.id)));
+}
+function mesclarInspecoes(remotas) {
+  const ids = new Set(remotas.map((i) => i.id));
+  return remotas.concat(S.inspLocais.filter((i) => !ids.has(i.id)));
+}
+async function baixarMiniaturas() {
+  if (!api.configurado() || !navigator.onLine) return;
+  const faltam = [...S.inspecoes].filter((i) => i.foto && !S.miniEdif[i.id])
+    .sort((a, b) => dataParaOrdem(b.data) - dataParaOrdem(a.data)).slice(0, 40).map((i) => i.id);
+  if (!faltam.length) return;
+  try {
+    const r = await api.chamar('miniaturas', { ids: faltam }, 90000);
+    Object.assign(S.miniEdif, r.miniaturas || {});
+    await db.kvGravar('miniEdif', S.miniEdif);
+    if (S.tela === 'inicio') desenharListaEdificios();
+    else if (S.tela === 'elevadores') desenhar();
+  } catch (e) { /* fotos dos prédios são opcionais */ }
 }
 async function baixarRemotas(inspId) {
   if (!api.configurado() || inspId === 'demo' || !navigator.onLine) return;
@@ -422,13 +500,16 @@ function ir(tela, empilhar = true) {
   if (S.tela === 'camera' && tela !== 'camera') cam.fechar();
   const antes = S.tela;
   S.tela = tela;
+  if (tela !== 'roteiro') S.trocaElev = false;
   if (empilhar && !['roteiro', 'inicio', 'carregando'].includes(tela) && antes !== tela) history.pushState({ t: tela }, '');
   desenhar();
   if (tela === 'camera') iniciarCamera();
 }
 function voltar() {
   const t = S.tela;
+  if (t === 'roteiro' && S.trocaElev) { S.trocaElev = false; desenhar(); return; }
   if (t === 'item' || t === 'inbox' || t === 'config') ir(S.sel.elevador ? 'roteiro' : 'inicio', false);
+  else if (t === 'elevadores' || t === 'novo-edificio') ir('inicio', false);
   else if (t === 'organizar') ir('inbox', false);
   else if (t === 'camera') acoes['cam-fechar']();
   else if (t === 'nota') ir('nota', false);
@@ -448,40 +529,154 @@ function telaCarregando() {
   return `<div class="tela"><div class="rolagem pad" style="justify-content:center;align-items:center"><p class="ajuda">Abrindo…</p></div></div>`;
 }
 
+// ---------- Edifícios (1º nível) ----------
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const anoDe = (i) => { const m = String(i.data || '').match(/(\d{4})/); return m ? m[1] : 'Sem data'; };
+function fotoEdificio(i, classe = '') {
+  const u = S.miniEdif[i.id];
+  if (u) return `<span class="foto-edif ${classe}"><img alt="" src="${esc(u)}"></span>`;
+  if (i.fotoLocal) return `<span class="foto-edif ${classe}">${img(i.fotoLocal)}</span>`;
+  return `<span class="foto-edif vazia ${classe}">${I.predio}</span>`;
+}
+function listaEdificiosHtml() {
+  const q = semAcento(S.busca).trim();
+  let insps = [...S.inspecoes].sort((a, b) => dataParaOrdem(b.data) - dataParaOrdem(a.data));
+  if (q) insps = insps.filter((i) => semAcento(i.nome).includes(q));
+  if (!insps.length) return `<p class="ajuda" style="margin:8px 0;font-size:14px">${q ? 'Nenhum edifício com esse nome.' : 'Nenhum edifício ainda.'}</p>`;
+  const anos = [...new Set(insps.map(anoDe))];
+  if (!S.anosAbertos) S.anosAbertos = new Set(anos.slice(0, 1));
+  return anos.map((ano) => {
+    const doAno = insps.filter((i) => anoDe(i) === ano);
+    const aberto = !!q || S.anosAbertos.has(ano);
+    return `<section class="ano">
+      <button class="ano-cab" data-a="alternar-ano" data-id="${esc(ano)}" aria-expanded="${aberto}">
+        <span class="ano-num">${esc(ano)}</span><span class="ajuda">${plural(doAno.length, 'edifício', 'edifícios')}</span>
+        <span class="seta ${aberto ? 'aberta' : ''}" style="margin-left:auto;color:#5F6670;display:flex">${I.baixo}</span>
+      </button>
+      ${aberto ? `<div class="lista-edif">${doAno.map((i) => {
+        const n = S.elevadores.filter((e) => e.idCliente === i.idCliente).length;
+        return `<button class="edif" data-a="abrir-edificio" data-id="${esc(i.id)}">
+          ${fotoEdificio(i)}
+          <span class="edif-txt"><b>${esc(i.nome)}</b><span>${esc([i.data, i.inspetor].filter(Boolean).join(' · '))}</span><span>${plural(n, 'elevador', 'elevadores')}${i.enviado === false ? ' · ainda não enviado' : ''}</span></span>
+          <span style="color:#5F6670;display:flex">${I.dir}</span>
+        </button>`;
+      }).join('')}</div>` : ''}
+    </section>`;
+  }).join('');
+}
+function desenharListaEdificios() {
+  const el = document.getElementById('lista-edificios');
+  if (el) { el.innerHTML = listaEdificiosHtml(); carregarMiniaturas(); }
+}
 function telaInicio() {
-  const insps = [...S.inspecoes].sort((a, b) => dataParaOrdem(b.data) - dataParaOrdem(a.data));
-  const escolhida = S.inspecoes.find((i) => i.id === S.escolhaInsp);
-  const elevs = escolhida ? S.elevadores.filter((e) => e.idCliente === escolhida.idCliente) : [];
   const demo = !api.configurado();
   return `<div class="tela">
     <header class="topo"><div class="topo-linha">
-      <div><div class="sobre">Meu Elevador</div><div style="font-size:20px;font-weight:800">Inspeção</div></div>
+      <div><div class="sobre">Meu Elevador</div><div style="font-size:20px;font-weight:800">Edifícios</div></div>
       <div style="display:flex;gap:8px;align-items:center"><span data-selo>${seloHtml()}</span><button class="icone-btn" data-a="ir-config" aria-label="Configurações">${I.engrenagem}</button></div>
     </div></header>
     <div class="rolagem"><div class="pad">
-      ${demo && S.inspecoes.length ? `<div class="aviso">Modo demonstração: nada é enviado. Para ligar à planilha, abra as configurações e informe o endereço do servidor e a chave de acesso.</div>` : ''}
-      ${demo && !S.inspecoes.length ? `<div class="aviso">Primeiro uso: toque na engrenagem, informe o endereço do servidor e a chave de acesso e toque em Salvar. Precisa de internet só nessa hora; depois o app funciona sem sinal.</div><button class="btn btn-escuro" data-a="ir-config">Abrir configurações</button>` : ''}
-      ${!demo && !S.inspecoes.length ? `<div class="aviso">Ainda não há inspeções baixadas. Conecte-se à internet e toque em Atualizar lista.</div>` : ''}
-      <div class="rotulo">1 · Inspeção</div>
-      <div class="lista">${insps.map((i) => `
-        <button class="opcao ${i.id === S.escolhaInsp ? 'sel' : ''}" data-a="escolher-insp" data-id="${esc(i.id)}">
-          <span class="radio"></span><span class="nome"><b>${esc(i.nome)}</b>${i.data || i.inspetor ? `<br><span class="ajuda">${esc([i.data, i.inspetor].filter(Boolean).join(' · '))}</span>` : ''}</span>
-        </button>`).join('') || '<div class="opcao"><span class="nome ajuda">Nenhuma inspeção</span></div>'}
+      ${demo && S.inspecoes.length ? `<div class="aviso">Modo demonstração: nada é enviado. Para ligar à planilha, abra as configurações e informe a chave de acesso.</div>` : ''}
+      ${demo && !S.inspecoes.length ? `<div class="aviso">Primeiro uso: toque na engrenagem, informe a chave de acesso e toque em Salvar. Precisa de internet só nessa hora; depois o app funciona sem sinal.</div><button class="btn btn-escuro" data-a="ir-config">Abrir configurações</button>` : ''}
+      ${!demo && !S.inspecoes.length ? `<div class="aviso">Ainda não há edifícios baixados. Conecte-se à internet e toque em Atualizar lista.</div>` : ''}
+      <div style="display:flex;gap:8px">
+        <div class="busca"><span aria-hidden="true">${I.lupa}</span><label class="sr" for="busca">Buscar edifício</label><input id="busca" type="search" placeholder="Buscar edifício" value="${esc(S.busca)}" autocomplete="off"></div>
+        <button class="btn btn-escuro" style="flex:none" data-a="novo-edificio">${I.mais}Novo</button>
       </div>
+      <div id="lista-edificios" style="display:flex;flex-direction:column;gap:12px">${listaEdificiosHtml()}</div>
       ${!demo ? `<button class="btn btn-leve" data-a="atualizar-lista">Atualizar lista</button>` : ''}
-      ${escolhida ? `
-        <div class="rotulo" style="margin-top:6px">2 · Elevador</div>
-        <div class="lista">${elevs.map((e) => `
-          <button class="opcao ${e.id === S.sel.elevador && S.sel.inspecao === escolhida.id ? 'sel' : ''}" data-a="escolher-elev" data-id="${esc(e.id)}">
-            <span class="radio"></span><span class="nome">${esc(e.nome)}${e.enviado === false ? ' <span class="ajuda">(novo)</span>' : ''}</span>
-          </button>`).join('') || '<div class="opcao"><span class="nome ajuda">Nenhum elevador cadastrado</span></div>'}
-        </div>
-        <div style="display:flex;gap:8px">
-          <label class="sr" for="novo-elev">Nome do novo elevador</label>
-          <input id="novo-elev" type="text" placeholder="Novo elevador (ex.: Elevador Social)" autocomplete="off">
-          <button class="btn btn-escuro" data-a="novo-elev" style="flex:none">Adicionar</button>
-        </div>` : ''}
     </div></div>
+  </div>`;
+}
+
+// ---------- Elevadores do edifício (2º nível) ----------
+function chipsTipo(atual, acao) {
+  return `<div class="grade2">${S.tiposElevador.map((t) => {
+    const sel = atual === t;
+    return `<button class="chip ${sel ? 'sel' : ''}" style="${sel ? 'background:#1C1F23;border-color:#1C1F23' : ''};font-size:13px;line-height:1.25" data-a="${acao}" data-id="${esc(t)}">${esc(rotuloTipo(t))}</button>`;
+  }).join('')}</div>`;
+}
+function formElevadorHtml() {
+  const f = S.formElev;
+  return `<section class="cartao" style="gap:12px">
+    <div class="rotulo">${f.id ? 'Editar elevador' : 'Novo elevador'}</div>
+    <label class="rot" for="elev-nome">Nome</label>
+    <input id="elev-nome" type="text" value="${esc(f.nome)}" placeholder="Ex.: Elevador Social" autocomplete="off">
+    <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Tipo</div>
+    ${chipsTipo(f.tipo, 'form-elev-tipo')}
+    <div class="grade2"><button class="btn btn-leve" data-a="form-elev-cancelar">Cancelar</button><button class="btn btn-escuro" data-a="form-elev-salvar">${f.id ? 'Salvar' : 'Adicionar'}</button></div>
+  </section>`;
+}
+function telaElevadores() {
+  const insp = S.inspecoes.find((i) => i.id === S.escolhaInsp);
+  if (!insp) return telaInicio();
+  const elevs = S.elevadores.filter((e) => e.idCliente === insp.idCliente);
+  return `<div class="tela">
+    <header class="cab"><button class="voltar" data-a="ir-inicio">${I.esq}Edifícios</button><span class="dir">${esc(insp.data || '')}</span></header>
+    <div class="rolagem"><div class="pad">
+      <div style="display:flex;gap:14px;align-items:center">
+        ${fotoEdificio(insp, 'g')}
+        <div style="min-width:0"><h1 class="titulo" style="font-size:22px">${esc(insp.nome)}</h1><div class="ajuda" style="font-size:13px;margin-top:4px">${esc([insp.tipoServico, insp.inspetor].filter(Boolean).join(' · '))}</div></div>
+      </div>
+      <div class="rotulo" style="margin-top:4px">Escolha o elevador</div>
+      ${elevs.map((e) => {
+        const pr = progressoElevador(insp.id, e);
+        const ativo = S.sel.inspecao === insp.id && S.sel.elevador === e.id;
+        return `<div class="elev ${ativo ? 'ativo' : ''}">
+          <button class="elev-abrir" data-a="escolher-elev" data-id="${esc(e.id)}">
+            <span style="flex:1;min-width:0"><b>${esc(e.nome)}</b><span>${esc(rotuloTipo(e.tipo))}${e.enviado === false ? ' · ainda não enviado' : ''}</span></span>
+            <span class="elev-prog">${pr.feitos}<small>/${pr.total}</small></span>
+            <span style="color:#5F6670;display:flex">${I.dir}</span>
+          </button>
+          <button class="elev-editar" data-a="editar-elev" data-id="${esc(e.id)}" aria-label="Editar ${esc(e.nome)}">Editar</button>
+        </div>`;
+      }).join('') || '<p class="ajuda" style="margin:0;font-size:14px">Nenhum elevador cadastrado neste edifício.</p>'}
+      ${S.formElev ? formElevadorHtml() : `<button class="btn btn-borda" data-a="novo-elev">${I.mais}Novo elevador</button>`}
+    </div></div>
+  </div>`;
+}
+
+// ---------- Novo edifício ----------
+function telaNovoEdificio() {
+  const f = S.novoEdif;
+  const fotoMeta = f.fotoId ? S.fotos.get(f.fotoId) : null;
+  return `<div class="tela branca">
+    <header class="cab"><button class="voltar" data-a="ir-inicio">${I.esq}Edifícios</button><span class="dir">Novo edifício</span></header>
+    <div class="rolagem"><div class="pad" style="gap:16px">
+      <h1 class="titulo">Novo edifício</h1>
+      <section style="display:flex;flex-direction:column;gap:6px">
+        <label class="rot" for="ne-nome">Nome do edifício</label>
+        <input id="ne-nome" type="text" value="${esc(f.nome)}" placeholder="Ex.: Ed. Edgar" autocomplete="off">
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Quantos elevadores?</div>
+        <div class="passo">
+          <button class="btn btn-leve" data-a="ne-menos" aria-label="Menos um elevador">–</button>
+          <span aria-live="polite">${f.qtd}</span>
+          <button class="btn btn-leve" data-a="ne-mais" aria-label="Mais um elevador">+</button>
+        </div>
+        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148;margin-top:4px">Tipo ${f.qtd > 1 ? 'dos elevadores' : 'do elevador'}</div>
+        ${chipsTipo(f.tipo, 'ne-tipo')}
+        <div class="ajuda">Os elevadores entram como Elevador 1, Elevador 2… Na próxima tela dá para trocar o nome e o tipo de cada um.</div>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Foto do edifício (opcional)</div>
+        ${fotoMeta ? `<div class="quad" style="width:120px">${img(fotoMeta.id)}</div>` : ''}
+        <button class="btn btn-leve" data-a="ne-foto">${I.camera(20)}${fotoMeta ? 'Tirar outra foto' : 'Tirar foto do edifício'}</button>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Serviço</div>
+        <div class="grade2">${S.tiposServico.map((t) => {
+          const sel = String(f.servico) === String(t.id);
+          return `<button class="chip ${sel ? 'sel' : ''}" style="${sel ? 'background:#1C1F23;border-color:#1C1F23' : ''};font-size:13px" data-a="ne-servico" data-id="${esc(t.id)}">${esc(t.nome)}</button>`;
+        }).join('')}</div>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:6px">
+        <label class="rot" for="ne-inspetor">Inspetor</label>
+        <input id="ne-inspetor" type="text" value="${esc(f.inspetor)}" placeholder="Seu nome" autocomplete="off">
+      </section>
+    </div></div>
+    <div class="rodape"><button class="btn btn-escuro btn-grande" data-a="ne-salvar">Cadastrar edifício</button></div>
   </div>`;
 }
 
@@ -499,7 +694,7 @@ function telaRoteiro() {
       <div class="topo-linha">
         <div style="min-width:0">
           <div class="sobre">${esc(insp.nome || '')}</div>
-          <button class="troca" data-a="ir-inicio" aria-label="Trocar inspeção ou elevador">${esc(elev.nome || 'Escolher elevador')} ${I.baixo}</button>
+          <button class="troca" data-a="abrir-troca-elev" aria-label="Trocar de elevador">${esc(elev.nome || 'Escolher elevador')} ${I.baixo}</button>
         </div>
         <div><div class="progresso-num">${feitos}<small>/${itens.length}</small></div><div class="progresso-rot">itens feitos</div></div>
       </div>
@@ -508,27 +703,18 @@ function telaRoteiro() {
     </header>
     <div class="rolagem"><div class="pad">
       ${n ? `<button class="faixa" data-a="ir-inbox">${I.caixa(22)}<span><b>${plural(n, 'registro', 'registros')}</b> esperando a parte e a verificação</span><b>Organizar</b></button>` : ''}
-      ${nx ? `<section class="proximo">
-        <div class="k">Próximo do roteiro</div>
-        <div class="p">${esc(nomeParte(nx.num))}</div>
-        <div class="n">${esc(nx.curto)}</div>
-        <p class="d">${esc(nx.descricao)}</p>
-        <div style="display:flex;gap:8px;margin-top:12px">
-          <button class="btn btn-escuro" style="flex:1" data-a="abrir-item" data-id="${esc(nx.id)}">Abrir item</button>
-          <button class="btn btn-amarelo" style="width:56px;padding:0" data-a="foto-item" data-id="${esc(nx.id)}" aria-label="Fotografar este item">${I.camera()}</button>
-        </div>
-      </section>` : `<div class="aviso">Todos os itens do roteiro foram feitos neste elevador.</div>`}
-      <div class="rotulo" style="margin-top:4px">Roteiro completo</div>
+      ${!temChecklistProprio(tipoAtual()) && S.checklist.length ? `<div class="aviso">Ainda não há checklist próprio para ${esc(rotuloTipo(tipoAtual()).toLowerCase())}. Por enquanto o roteiro é o do elevador com casa de máquinas.</div>` : ''}
       ${partes.map((p) => {
         const its = itens.filter((i) => i.num === p.num);
         const feitas = its.filter((i) => m[i.id]).length;
         const completa = feitas === its.length;
         const aqui = nx && nx.num === p.num;
         const aberta = S.aberta === p.num;
+        const livres = anotContexto().filter((a) => a.livre && a.parteNum === p.num);
         return `<div class="parte">
           <button class="parte-cab" data-a="alternar-parte" data-id="${p.num}" aria-expanded="${aberta}">
             <span class="selo-num ${completa ? 'feita' : aqui ? 'aqui' : ''}">${p.num}</span>
-            <span style="flex:1;min-width:0"><span class="parte-nome">${esc(p.nome)}</span><span class="parte-sub">${completa ? 'Concluída' : aqui ? 'Você está aqui' : plural(its.length - feitas, 'pendente', 'pendentes')}</span></span>
+            <span style="flex:1;min-width:0"><span class="parte-nome">${esc(p.nome)}</span><span class="parte-sub">${completa ? 'Concluída' : aqui ? 'Você está aqui' : plural(its.length - feitas, 'pendente', 'pendentes')}${livres.length ? ` · ${plural(livres.length, 'anotação livre', 'anotações livres')}` : ''}</span></span>
             <span class="parte-cont">${feitas}/${its.length}</span>
             <span class="seta ${aberta ? 'aberta' : ''}" style="color:#5F6670;display:flex">${I.baixo}</span>
           </button>
@@ -538,11 +724,42 @@ function telaRoteiro() {
               <span class="bola ${m[i.id] ? '' : 'pend'}" style="${m[i.id] ? `background:${s.bola}` : ''}">${s.sinal}</span>
               <span class="nome">${esc(i.curto)}</span><span class="est" style="color:${s.cor}">${s.rot}</span>
             </button>`;
-          }).join('') : ''}
+          }).join('') + livres.map((a) => {
+            const sit = SITUACOES[a.estado || 'anot'];
+            return `<button class="item-linha" data-a="editar-anot" data-id="${esc(a.id)}">
+              ${a.fotos[0] ? `<span class="tile" style="width:32px;height:32px;border-radius:6px">${img(a.fotos[0])}</span>` : '<span class="bola pend"></span>'}
+              <span class="nome">${esc(a.texto || 'Anotação livre')}<br><span class="ajuda">Anotação livre · ${plural(a.fotos.length, 'foto', 'fotos')}</span></span><span class="est" style="color:${sit.cor}">${sit.rot}</span>
+            </button>`;
+          }).join('') + `<button class="item-linha nova-anot" data-a="nova-anot-parte" data-id="${p.num}">
+              <span class="bola mais-bola" aria-hidden="true">+</span><span class="nome">Nova anotação de ${esc(p.nome)}</span>
+            </button>` : ''}
         </div>`;
       }).join('')}
     </div></div>
+    ${nx ? `<div class="prox-barra">
+      <button class="prox-txt" data-a="abrir-item" data-id="${esc(nx.id)}"><span class="k">Próximo · ${esc(nomeParte(nx.num))}</span><span class="n">${esc(nx.curto)}</span></button>
+      <button class="btn btn-amarelo" style="width:52px;padding:0;flex:none" data-a="foto-item" data-id="${esc(nx.id)}" aria-label="Fotografar o próximo item">${I.camera(22)}</button>
+    </div>` : `<div class="prox-barra"><span class="prox-txt"><span class="k">Roteiro</span><span class="n">Todos os itens feitos neste elevador</span></span></div>`}
     ${nav('roteiro')}
+    ${S.trocaElev ? folhaTrocaElevador() : ''}
+  </div>`;
+}
+function folhaTrocaElevador() {
+  const insp = S.inspecoes.find((i) => i.id === S.sel.inspecao) || {};
+  const elevs = S.elevadores.filter((e) => e.idCliente === insp.idCliente);
+  return `<div class="folha-fundo" data-a="fechar-troca-elev"></div>
+  <div class="folha" role="dialog" aria-modal="true" aria-label="Trocar de elevador">
+    <div class="rotulo">${esc(insp.nome || '')}</div>
+    <div class="lista">${elevs.map((e) => {
+      const pr = progressoElevador(insp.id, e);
+      const sel = e.id === S.sel.elevador;
+      return `<button class="opcao ${sel ? 'sel' : ''}" data-a="trocar-elev" data-id="${esc(e.id)}"><span class="radio"></span>
+        <span class="nome"><b>${esc(e.nome)}</b><br><span class="ajuda">${esc(rotuloTipo(e.tipo))}</span></span><span class="extra">${pr.feitos}/${pr.total}</span></button>`;
+    }).join('')}</div>
+    <div class="grade2">
+      <button class="btn btn-leve" data-a="troca-novo-elev">${I.mais}Novo elevador</button>
+      <button class="btn btn-leve" data-a="ir-inicio">Trocar de edifício</button>
+    </div>
   </div>`;
 }
 
@@ -604,11 +821,14 @@ function telaItem() {
 function telaCamera() {
   const a = anotPorId(S.editId);
   const it = S.cam.link ? itensAtuais().porId.get(S.cam.link) : null;
+  const parte = !it && a && a.livre && a.parteNum ? a.parteNum : '';
+  const titulo = it ? 'Vai direto para o item' : parte ? 'Anotação livre' : 'Registro livre';
+  const texto = it ? NOMES_PARTES[it.num] + ' › ' + it.curto : parte ? 'Vai para ' + NOMES_PARTES[parte] : 'Organize depois em A organizar';
   return `<div class="tela camera">
     <div class="cam-topo">
       <button class="icone-btn" style="width:44px;height:44px;border-radius:22px" data-a="cam-fechar" aria-label="Fechar a câmera">${I.x()}</button>
-      <div class="cam-ctx"><div class="t">${it ? 'Vai direto para o item' : 'Registro livre'}</div><div class="x">${it ? esc(NOMES_PARTES[it.num] + ' › ' + it.curto) : 'Organize depois em A organizar'}</div></div>
-      ${it ? `<button class="cam-soltar" data-a="cam-soltar">Soltar</button>` : ''}
+      <div class="cam-ctx"><div class="t">${titulo}</div><div class="x">${esc(texto)}</div></div>
+      ${it || parte ? `<button class="cam-soltar" data-a="cam-soltar">Soltar</button>` : ''}
     </div>
     <div class="visor">
       <video id="video" playsinline muted autoplay></video>
@@ -684,11 +904,14 @@ function telaNota() {
   const a = anotPorId(S.editId);
   if (!a) return telaCarregando();
   const it = a.itemId ? itensAtuais().porId.get(a.itemId) : null;
+  const parte = !it && a.livre && a.parteNum ? a.parteNum : '';
   const editando = !a.rascunho;
+  const kicker = it ? NOMES_PARTES[it.num] + ' › ' + it.curto : parte ? NOMES_PARTES[parte] + ' › anotação livre' : 'Registro livre';
+  const titulo = editando ? 'Editar registro' : it ? 'Anotar neste item' : parte ? 'Nova anotação de ' + NOMES_PARTES[parte] : 'O que você viu?';
   return `<div class="tela branca">
     <header style="padding:calc(16px + var(--topo)) 16px 12px;border-bottom:1px solid #E3E6EA">
-      <div class="rotulo">${it ? esc(NOMES_PARTES[it.num] + ' › ' + it.curto) : 'Registro livre'}</div>
-      <h1 style="margin:4px 0 0;font-size:21px;line-height:1.25;font-weight:800">${editando ? 'Editar registro' : it ? 'Anotar neste item' : 'O que você viu?'}</h1>
+      <div class="rotulo">${esc(kicker)}</div>
+      <h1 style="margin:4px 0 0;font-size:21px;line-height:1.25;font-weight:800">${esc(titulo)}</h1>
     </header>
     <div class="rolagem"><div class="pad" style="gap:18px">
       <section style="display:flex;flex-direction:column;gap:8px">
@@ -710,6 +933,7 @@ function telaNota() {
     <div class="rodape">
       ${editando ? `<button class="btn btn-escuro btn-grande" data-a="nota-concluir">Concluir</button>`
         : it ? `<button class="btn btn-escuro btn-grande" data-a="salvar-item">Salvar no item</button>`
+        : parte ? `<button class="btn btn-escuro btn-grande" data-a="salvar-parte">Salvar em ${esc(NOMES_PARTES[parte])}</button>`
         : `<button class="btn btn-escuro btn-grande" data-a="salvar-depois">Guardar e organizar depois</button>
            <button class="btn btn-borda largo" data-a="organizar-agora">Organizar agora</button>`}
     </div>
@@ -833,7 +1057,9 @@ function telaConfig() {
         <label class="rot" for="cfg-url">Endereço do servidor (Apps Script)</label>
         <input id="cfg-url" type="url" value="${esc(S.cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
         <label class="rot" for="cfg-chave">Chave de acesso</label>
-        <input id="cfg-chave" type="password" value="${esc(S.cfg.chave)}" autocomplete="off">
+        <input id="cfg-chave" type="text" value="${esc(S.cfg.chave)}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx">
+        <label class="rot" for="cfg-inspetor">Seu nome (inspetor)</label>
+        <input id="cfg-inspetor" type="text" value="${esc(S.cfg.inspetor || '')}" autocomplete="off" placeholder="Usado ao cadastrar edifício">
         <div class="grade2"><button class="btn btn-escuro" data-a="cfg-salvar">Salvar</button><button class="btn btn-leve" data-a="cfg-testar">Testar conexão</button></div>
       </section>
       <section style="display:flex;flex-direction:column;gap:8px">
@@ -866,7 +1092,7 @@ function desenhar() {
   if (S.tela === 'camera' && telaDesenhada === 'camera') { atualizarCamera(); return; }
   const rol = raiz.querySelector('.rolagem');
   const topo = telaDesenhada === S.tela && rol ? rol.scrollTop : 0;
-  const telas = { carregando: telaCarregando, inicio: telaInicio, roteiro: telaRoteiro, item: telaItem, camera: telaCamera, nota: telaNota, inbox: telaInbox, organizar: telaOrganizar, config: telaConfig };
+  const telas = { carregando: telaCarregando, inicio: telaInicio, elevadores: telaElevadores, 'novo-edificio': telaNovoEdificio, roteiro: telaRoteiro, item: telaItem, camera: telaCamera, nota: telaNota, inbox: telaInbox, organizar: telaOrganizar, config: telaConfig };
   raiz.innerHTML = (telas[S.tela] || telaCarregando)();
   const novo = raiz.querySelector('.rolagem');
   if (novo && topo) novo.scrollTop = topo;
@@ -879,11 +1105,12 @@ function desenhar() {
 const entradaCamera = () => document.getElementById('entrada-camera');
 const entradaGaleria = () => document.getElementById('entrada-galeria');
 
-function registrar(link) {
-  if (!S.sel.elevador) { aviso('Escolha a inspeção e o elevador primeiro.'); ir('inicio'); return; }
+function registrar(link, parteNum) {
+  if (!S.sel.elevador) { aviso('Escolha o edifício e o elevador primeiro.'); ir('inicio'); return; }
   // descarta rascunhos vazios de tentativas anteriores
   S.anot = S.anot.filter((x) => !(x.rascunho && !x.fotos.length));
   const a = novaAnotacao(link || null);
+  if (!link && parteNum) { a.livre = true; a.parteNum = parteNum; a.parteLaudo = PARTE_LAUDO_PADRAO[parteNum] || ''; S.ultimaParte = parteNum; S.aberta = parteNum; }
   S.editId = a.id;
   S.cam = { ...S.cam, de: S.tela, link: link || null, daNota: false, nativa: S.cfg.camModo === 'celular' };
   if (link) { const it = itensAtuais().porId.get(link); if (it) { S.ultimaParte = it.num; S.itemId = link; } }
@@ -913,8 +1140,109 @@ function abrirOrganizar(id) {
   ir('organizar');
 }
 
+function hojeBR() { const d = new Date(); return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()}`; }
+function abrirEdificio(id) {
+  S.escolhaInsp = id;
+  S.formElev = null;
+  ir('elevadores');
+  baixarRemotas(id);
+}
+async function salvarElevador(e) {
+  e.enviado = String(e.idCliente || '').startsWith('demo'); // demonstração nunca é enviada
+  const k = S.elevLocais.findIndex((x) => x.id === e.id);
+  if (k >= 0) S.elevLocais[k] = e; else S.elevLocais.push(e);
+  const j = S.elevadores.findIndex((x) => x.id === e.id);
+  if (j >= 0) S.elevadores[j] = e; else S.elevadores.push(e);
+  await db.gravar('elevadores', e);
+  cacheItens.chave = '';
+  agendarSync();
+}
+
 const acoes = {
-  'ir-inicio': () => { S.escolhaInsp = S.sel.inspecao || S.escolhaInsp; ir('inicio'); },
+  'ir-inicio': () => { S.formElev = null; ir('inicio'); },
+  'alternar-ano': (ano) => { if (!S.anosAbertos) S.anosAbertos = new Set(); if (S.anosAbertos.has(ano)) S.anosAbertos.delete(ano); else S.anosAbertos.add(ano); desenharListaEdificios(); },
+  'abrir-edificio': (id) => abrirEdificio(id),
+  'novo-elev': () => { S.formElev = { id: '', nome: '', tipo: 'Tração com Casa de Máquinas' }; desenhar(); const c = document.getElementById('elev-nome'); if (c) c.focus(); },
+  'editar-elev': (id) => { const e = S.elevadores.find((x) => x.id === id); if (!e) return; S.formElev = { id, nome: e.nome, tipo: e.tipo || 'Tração com Casa de Máquinas' }; desenhar(); },
+  'form-elev-tipo': (t) => { S.formElev.tipo = t; desenhar(); },
+  'form-elev-cancelar': () => { S.formElev = null; desenhar(); },
+  'form-elev-salvar': async () => {
+    const f = S.formElev;
+    const nome = (f.nome || '').trim();
+    const insp = S.inspecoes.find((i) => i.id === S.escolhaInsp);
+    if (!nome) { aviso('Escreva o nome do elevador.'); return; }
+    if (!insp) return;
+    const antigo = f.id ? S.elevadores.find((x) => x.id === f.id) : null;
+    const e = antigo ? { ...antigo, nome, tipo: f.tipo } : { id: novoId(), idCliente: insp.idCliente, nome, tipo: f.tipo, dataHora: agoraBR() };
+    await salvarElevador(e);
+    S.formElev = null;
+    aviso(antigo ? 'Elevador atualizado.' : 'Elevador adicionado.');
+    desenhar();
+  },
+  'abrir-troca-elev': () => { S.trocaElev = true; desenhar(); },
+  'fechar-troca-elev': () => { S.trocaElev = false; desenhar(); },
+  'trocar-elev': async (id) => {
+    S.sel = { inspecao: S.sel.inspecao, elevador: id };
+    await db.kvGravar('selecao', S.sel);
+    S.trocaElev = false;
+    cacheItens.chave = '';
+    const nx = proximoPendente(marcas(), null);
+    S.aberta = nx ? nx.num : '';
+    S.ultimaParte = nx ? nx.num : '';
+    const e = S.elevadores.find((x) => x.id === id);
+    aviso('Agora em ' + (e ? e.nome : 'outro elevador') + '.');
+    desenhar();
+  },
+  'troca-novo-elev': () => { S.trocaElev = false; S.escolhaInsp = S.sel.inspecao; S.formElev = { id: '', nome: '', tipo: 'Tração com Casa de Máquinas' }; ir('elevadores'); },
+  'nova-anot-parte': (num) => registrar(null, num),
+  'novo-edificio': () => {
+    S.novoEdif = { nome: '', qtd: 1, tipo: 'Tração com Casa de Máquinas', servico: '4', inspetor: S.cfg.inspetor || '', fotoId: '' };
+    ir('novo-edificio');
+  },
+  'ne-menos': () => { S.novoEdif.qtd = Math.max(1, S.novoEdif.qtd - 1); desenhar(); },
+  'ne-mais': () => { S.novoEdif.qtd = Math.min(20, S.novoEdif.qtd + 1); desenhar(); },
+  'ne-tipo': (t) => { S.novoEdif.tipo = t; desenhar(); },
+  'ne-servico': (id) => { S.novoEdif.servico = id; desenhar(); },
+  'ne-foto': () => { S.capturaEdificio = true; entradaCamera().click(); },
+  'ne-salvar': async () => {
+    const f = S.novoEdif;
+    const nome = (f.nome || '').trim();
+    if (!nome) { aviso('Escreva o nome do edifício.'); return; }
+    const demo = !api.configurado();
+    const servico = S.tiposServico.find((t) => String(t.id) === String(f.servico)) || {};
+    const insp = {
+      id: novoId(), idCliente: demo ? 'demo-' + novoId() : novoId(), nome, data: hojeBR(), inspetor: (f.inspetor || '').trim(),
+      servicoId: f.servico, tipoServico: servico.nome || '', foto: '', fotoLocal: f.fotoId || '', enviado: demo, demo,
+    };
+    if (insp.inspetor && insp.inspetor !== S.cfg.inspetor) { S.cfg.inspetor = insp.inspetor; await db.kvGravar('cfg', S.cfg); }
+    if (f.fotoId) {
+      const meta = S.fotos.get(f.fotoId);
+      if (meta) { meta.inspecaoId = insp.id; meta.nome = `${insp.id}.Foto_Edificio.${hhmmss()}.jpg`; await db.gravar('fotos', meta); }
+    }
+    S.inspLocais.push(insp);
+    S.inspecoes.push(insp);
+    await db.gravar('inspecoes', insp);
+    for (let k = 1; k <= f.qtd; k++) {
+      const e = { id: novoId(), idCliente: insp.idCliente, nome: f.qtd === 1 ? 'Elevador 1' : `Elevador ${k}`, tipo: f.tipo, dataHora: agoraBR(), enviado: demo };
+      S.elevLocais.push(e);
+      S.elevadores.push(e);
+      await db.gravar('elevadores', e);
+    }
+    S.novoEdif = null;
+    S.anosAbertos = null;
+    agendarSync();
+    aviso('Edifício cadastrado. Confira os nomes dos elevadores.');
+    S.escolhaInsp = insp.id;
+    ir('elevadores', false);
+  },
+  'salvar-parte': async () => {
+    const a = anotPorId(S.editId);
+    a.rascunho = false;
+    await salvarAnot(a);
+    S.aberta = a.parteNum;
+    aviso('Anotação salva em ' + (NOMES_PARTES[a.parteNum] || 'parte') + '.');
+    ir('roteiro', false);
+  },
   'ir-roteiro': () => { if (!S.sel.elevador) { ir('inicio'); return; } ir('roteiro'); },
   'ir-inbox': () => { S.selecionando = false; S.marcados.clear(); ir('inbox'); },
   'ir-config': () => ir('config'),
@@ -924,7 +1252,6 @@ const acoes = {
     try { await baixarConfig(); aviso('Lista atualizada.'); } catch (e) { aviso('Não deu para atualizar: ' + e.message); }
     desenhar();
   },
-  'escolher-insp': (id) => { S.escolhaInsp = id; desenhar(); },
   'escolher-elev': async (id) => {
     S.sel = { inspecao: S.escolhaInsp, elevador: id };
     await db.kvGravar('selecao', S.sel);
@@ -934,19 +1261,6 @@ const acoes = {
     S.ultimaParte = nx ? nx.num : '';
     ir('roteiro');
     baixarRemotas(S.sel.inspecao);
-  },
-  'novo-elev': async () => {
-    const campo = document.getElementById('novo-elev');
-    const nome = (campo && campo.value || '').trim();
-    const insp = S.inspecoes.find((i) => i.id === S.escolhaInsp);
-    if (!nome || !insp) { aviso('Escreva o nome do elevador.'); return; }
-    const e = { id: novoId(), idCliente: insp.idCliente, nome, tipo: 'Tração com Casa de Máquinas', dataHora: agoraBR(), enviado: insp.id === 'demo' };
-    S.elevLocais.push(e);
-    S.elevadores.push(e);
-    await db.gravar('elevadores', e);
-    agendarSync();
-    aviso('Elevador adicionado.');
-    desenhar();
   },
   'alternar-parte': (num) => { S.aberta = S.aberta === num ? '' : num; desenhar(); },
   'abrir-item': (id) => { const it = itensAtuais().porId.get(id); S.itemId = id; if (it) { S.aberta = it.num; S.ultimaParte = it.num; } ir('item'); },
@@ -971,7 +1285,7 @@ const acoes = {
   'cam-soltar': () => {
     const a = anotPorId(S.editId);
     S.cam.link = null;
-    if (a) { a.itemId = null; a.parteNum = ''; a.parteLaudo = ''; salvarAnot(a); }
+    if (a) { a.itemId = null; a.livre = false; a.parteNum = ''; a.parteLaudo = ''; salvarAnot(a); }
     telaDesenhada = '';
     desenhar();
     iniciarCamera();
@@ -1051,6 +1365,7 @@ const acoes = {
     const a = anotPorId(S.editId);
     await salvarAnot(a);
     if (S.voltarDaEdicao === 'organizar' && S.org) { ir('organizar', false); return; }
+    if (S.voltarDaEdicao === 'roteiro') { S.aberta = a.parteNum || S.aberta; ir('roteiro', false); return; }
     if (a.itemId) { S.itemId = a.itemId; ir('item', false); return; }
     ir('inbox', false);
   },
@@ -1117,6 +1432,7 @@ const acoes = {
   'cfg-salvar': async () => {
     S.cfg.url = document.getElementById('cfg-url').value.trim();
     S.cfg.chave = document.getElementById('cfg-chave').value.trim();
+    S.cfg.inspetor = document.getElementById('cfg-inspetor').value.trim();
     await db.kvGravar('cfg', S.cfg);
     api.configurar(S.cfg);
     aviso('Salvo.');
@@ -1129,6 +1445,7 @@ const acoes = {
   'cfg-testar': async () => {
     const url = document.getElementById('cfg-url').value.trim();
     const chave = document.getElementById('cfg-chave').value.trim();
+    if (!chave) { aviso('Digite a chave de acesso primeiro.'); return; }
     api.configurar({ url, chave });
     try { await api.chamar('ping'); aviso('Conexão funcionando.'); } catch (e) { aviso('Falhou: ' + e.message); }
     api.configurar(S.cfg);
@@ -1143,9 +1460,23 @@ const acoes = {
   },
 };
 
+async function fotoDoEdificio(arquivo) {
+  const blob = await garantirJpeg(arquivo);
+  const d = await cam.dimensoes(blob);
+  const thumb = await cam.miniatura(blob).catch(() => null);
+  const antigo = S.novoEdif && S.novoEdif.fotoId;
+  if (antigo) await removerFotoDados(antigo);
+  const meta = { id: 'edif-' + novoId() + novoId(), anotId: null, destino: 'edificio', inspecaoId: '', nome: '', w: d.w, h: d.h, tamanho: blob.size, enviada: false, path: '', criadoEm: Date.now() };
+  await db.gravarFoto(meta, blob, thumb);
+  S.fotos.set(meta.id, meta);
+  if (thumb) miniaturas.set(meta.id, URL.createObjectURL(thumb));
+  if (S.novoEdif) S.novoEdif.fotoId = meta.id;
+  desenhar();
+}
 async function arquivosEscolhidos(ev) {
   const arquivos = [...(ev.target.files || [])];
   ev.target.value = '';
+  if (S.capturaEdificio) { S.capturaEdificio = false; if (arquivos[0]) await fotoDoEdificio(arquivos[0]); return; }
   if (!arquivos.length) return;
   const a = anotPorId(S.editId);
   if (!a) return;
@@ -1171,18 +1502,22 @@ async function iniciar() {
   api.configurar(S.cfg);
   S.exclusoes = new Set(await db.kvLer('exclusoes', []));
   S.elevLocais = await db.todos('elevadores');
+  S.inspLocais = await db.todos('inspecoes');
+  S.miniEdif = await db.kvLer('miniEdif', {});
 
   const conf = await db.kvLer('config', null);
   if (conf) {
     S.checklist = conf.checklist && conf.checklist.length ? conf.checklist : SEED_CHECKLIST;
-    S.inspecoes = conf.inspecoes || [];
+    S.inspecoes = mesclarInspecoes(conf.inspecoes || []);
     S.elevadores = mesclarElevadores(conf.elevadores || []);
+    if (conf.tiposElevador && conf.tiposElevador.length) S.tiposElevador = conf.tiposElevador;
+    if (conf.tiposServico && conf.tiposServico.length) S.tiposServico = conf.tiposServico;
     S.baixadoEm = conf.baixadoEm || 0;
   }
   if (!api.configurado()) {
     // Demonstração só quando o checklist vem junto com o app (versão de teste).
-    S.inspecoes = SEED_CHECKLIST.length ? DEMO.inspecoes : [];
-    S.elevadores = SEED_CHECKLIST.length ? DEMO.elevadores.concat(S.elevLocais.filter((e) => e.idCliente === 'demo')) : [];
+    S.inspecoes = SEED_CHECKLIST.length ? DEMO.inspecoes.concat(S.inspLocais.filter((i) => i.demo)) : [];
+    S.elevadores = SEED_CHECKLIST.length ? DEMO.elevadores.concat(S.elevLocais.filter((e) => String(e.idCliente || '').startsWith('demo'))) : [];
   }
 
   S.anot = await db.todos('anotacoes');
@@ -1208,12 +1543,17 @@ async function iniciar() {
   });
   document.getElementById('toast').addEventListener('click', (ev) => { const el = ev.target.closest('[data-a]'); if (el && acoes[el.dataset.a]) acoes[el.dataset.a](el.dataset.id); });
   raiz.addEventListener('input', (ev) => {
+    const id = ev.target.id;
+    if (id === 'busca') { S.busca = ev.target.value; desenharListaEdificios(); return; }
+    if (id === 'elev-nome' && S.formElev) { S.formElev.nome = ev.target.value; return; }
+    if (id === 'ne-nome' && S.novoEdif) { S.novoEdif.nome = ev.target.value; return; }
+    if (id === 'ne-inspetor' && S.novoEdif) { S.novoEdif.inspetor = ev.target.value; return; }
     if (ev.target.id === 'texto') {
       const a = anotPorId(S.editId);
       if (a) { a.texto = ev.target.value; clearTimeout(timersTexto.get(a.id)); timersTexto.set(a.id, setTimeout(() => salvarAnot(a), 600)); }
     }
   });
-  raiz.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'novo-elev') acoes['novo-elev'](); });
+  raiz.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'elev-nome') acoes['form-elev-salvar'](); });
   entradaCamera().addEventListener('change', arquivosEscolhidos);
   entradaGaleria().addEventListener('change', arquivosEscolhidos);
   window.addEventListener('online', () => { desenharSelo(); agendarSync(500); });
@@ -1233,7 +1573,9 @@ async function iniciar() {
 
   if (api.configurado() && navigator.onLine) {
     if (!S.baixadoEm || Date.now() - S.baixadoEm > 6 * 3600 * 1000) {
-      baixarConfig().then(() => { if (['inicio', 'roteiro'].includes(S.tela)) desenhar(); }).catch(() => {});
+      baixarConfig().then(() => { if (['inicio', 'roteiro', 'elevadores'].includes(S.tela)) desenhar(); }).catch(() => {});
+    } else {
+      baixarMiniaturas();
     }
     if (S.sel.inspecao) baixarRemotas(S.sel.inspecao);
     agendarSync(1200);
