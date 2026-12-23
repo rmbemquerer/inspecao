@@ -1,6 +1,6 @@
 // Guarda os arquivos do app no celular para ele abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a VERSAO para o celular baixar a nova versão.
-const VERSAO = 'inspecao-v1.1.2';
+const VERSAO = 'inspecao-v1.2.0';
 const ARQUIVOS = [
   './',
   'index.html',
@@ -39,6 +39,8 @@ self.addEventListener('fetch', (ev) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // servidor e Google: sempre pela rede
+  // Arquivos de atualização: só pela rede, nunca guardados (senão o app não via a versão nova).
+  if (/\/(versao\.json|atualizar\.html|sw\.js)$/.test(url.pathname)) return;
   // config.js: tenta a rede primeiro (endereço do servidor pode mudar), cai para o guardado.
   if (url.pathname.endsWith('/config.js')) {
     ev.respondWith(fetch(req).then((r) => { const c = r.clone(); caches.open(VERSAO).then((k) => k.put(req, c)); return r; }).catch(() => caches.match(req)));
