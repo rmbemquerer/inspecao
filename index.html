@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C1F23">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Inspeção">
+<title>Inspeção · Meu Elevador</title>
+<meta name="claude:search" content="App de celular para a inspeção de elevadores: checklist por parte do elevador, câmera rápida para registrar o que aparecer, caixa A organizar e anotações com até 8 fotos. Funciona sem internet e envia para a planilha quando há sinal.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+<script src="config.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="oculto" role="status" aria-live="polite"></div>
+<div id="dialogo" class="oculto"></div>
+<input id="entrada-camera" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+<input id="entrada-galeria" type="file" accept="image/*" multiple class="sr" tabindex="-1" aria-hidden="true">
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
