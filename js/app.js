@@ -6,7 +6,7 @@ import * as db from './db.js';
 import * as api from './api.js';
 import * as cam from './camera.js';
 
-const VERSAO_APP = '1.1.2';
+const VERSAO_APP = '1.2.0';
 const MAX_FOTOS = 8;
 
 const NOMES_PARTES = {
@@ -63,7 +63,43 @@ const I = {
   dir: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`,
   lupa: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`,
   lanterna: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8l-1 6H9z"/><path d="M9 8h6v12a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"/><path d="M12 13v3"/></svg>`,
+  elevador: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v18M8 10l-1.5-2L5 10M8 14l-1.5 2L5 14" transform="translate(1 0)"/><path d="M16 10l1.5-2 1.5 2" transform="translate(-1 0)"/><path d="M16 14l1.5 2 1.5-2" transform="translate(-1 0)"/></svg>`,
+  menu: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>`,
+  pin: (t = 22) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>`,
+  lapis: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>`,
+  alvo: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`,
 };
+
+// ---------- Menu de navegação ----------
+const botaoMenu = (claro = false) => `<button class="icone-btn ${claro ? 'claro' : ''}" data-a="abrir-menu" aria-label="Abrir menu" aria-haspopup="dialog">${I.menu}</button>`;
+function menuHtml() {
+  const insp = S.inspecoes.find((i) => i.id === (S.sel.inspecao || S.escolhaInsp));
+  const elev = S.elevadores.find((e) => e.id === S.sel.elevador);
+  const naInsp = insp && S.sel.inspecao === insp.id;
+  const n = aOrganizar().length;
+  const t = S.tela;
+  const linha = (acao, icone, titulo, sub, ativo, id = '') => `<button class="menu-item ${ativo ? 'ativo' : ''}" data-a="${acao}"${id ? ` data-id="${esc(id)}"` : ''}>
+      <span class="menu-ic">${icone}</span><span class="menu-txt"><b>${esc(titulo)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button>`;
+  return `<div class="folha-fundo" data-a="fechar-menu"></div>
+  <nav class="menu" role="dialog" aria-modal="true" aria-label="Menu">
+    <div class="menu-topo"><div><div class="sobre" style="color:#9AA3AD">Meu Elevador</div><div style="font-size:18px;font-weight:800">Inspeção</div></div>
+      <button class="icone-btn" data-a="fechar-menu" aria-label="Fechar menu">${I.x()}</button></div>
+    <div class="menu-lista">
+      ${linha('menu-ir', I.predio, 'Edifícios', 'Lista por ano e busca', t === 'inicio', 'inicio')}
+      ${insp ? linha('menu-ir', I.elevador, 'Elevadores', insp.nome, t === 'elevadores', 'elevadores') : ''}
+      ${naInsp && elev ? linha('menu-ir', I.lista, 'Checklist', elev.nome, t === 'roteiro' || t === 'item', 'roteiro') : ''}
+      ${naInsp && elev ? linha('menu-ir', I.caixa(22), 'A organizar', n ? plural(n, 'registro esperando', 'registros esperando') : 'Nada esperando', t === 'inbox' || t === 'organizar', 'inbox') : ''}
+      ${insp ? `<div class="menu-sep"></div>${linha('editar-edificio', I.lapis, 'Editar edifício', insp.nome, false, insp.id)}` : ''}
+      ${insp && insp.endereco ? `<a class="menu-item" href="${esc(urlMapa(insp.endereco))}" target="_blank" rel="noopener"><span class="menu-ic">${I.pin()}</span><span class="menu-txt"><b>Ver no mapa</b><span>${esc(rotuloEndereco(insp.endereco))}</span></span></a>` : ''}
+      <div class="menu-sep"></div>
+      ${linha('menu-ir', I.engrenagem, 'Configurações', 'Envio, câmera, tamanho das fotos', t === 'config', 'config')}
+    </div>
+    <div class="menu-pe"><span data-selo>${seloHtml()}</span><span class="ajuda">Versão ${VERSAO_APP}</span></div>
+  </nav>`;
+}
+const urlMapa = (end) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}`;
+const ehCoordenada = (end) => /^\s*-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(String(end || ''));
+const rotuloEndereco = (end) => (ehCoordenada(end) ? `Localização marcada (${String(end).split(',').map((x) => Number(x).toFixed(5)).join(', ')})` : String(end || ''));
 
 // ---------- Estado ----------
 const S = {
@@ -290,6 +326,44 @@ function novaAnotacao(link) {
 }
 const anotPorId = (id) => S.anot.find((a) => a.id === id);
 
+// Tamanho da foto gravada (lado maior, em pixels). "appsheet" = o mesmo tamanho que o AppSheet grava (800×1066).
+const FORMATO_CONFIG = 3; // igual ao FORMATO_CONFIG do servidor
+const TAMANHOS_FOTO = { appsheet: 1066, grande: 2048, original: 0 };
+const ladoFoto = () => { const t = TAMANHOS_FOTO[S.cfg.fotoTamanho || 'appsheet']; return t === undefined ? 1066 : t; };
+async function prepararFoto(blob) {
+  const lado = ladoFoto();
+  if (!lado) return garantirJpeg(blob);
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch (e) { return garantirJpeg(blob); }
+  const w0 = bmp.width;
+  const h0 = bmp.height;
+  const escala = Math.min(1, lado / Math.max(w0, h0));
+  const tipo = (blob.type || '').toLowerCase();
+  if (escala === 1 && (tipo === 'image/jpeg' || tipo === 'image/jpg')) { bmp.close && bmp.close(); return blob; }
+  const w = Math.max(1, Math.round(w0 * escala));
+  const h = Math.max(1, Math.round(h0 * escala));
+  let fonte = bmp;
+  try {
+    const r = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
+    if (r.width === w && r.height === h) { fonte = r; bmp.close && bmp.close(); } else r.close && r.close();
+  } catch (e) { /* redimensiona no canvas */ }
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(fonte, 0, 0, w, h);
+  fonte.close && fonte.close();
+  const out = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+  c.width = c.height = 0;
+  return out || blob;
+}
+function tamanhoGravado(w, h) {
+  const lado = ladoFoto();
+  const s = lado ? Math.min(1, lado / Math.max(w, h)) : 1;
+  return `${Math.round(w * s)}×${Math.round(h * s)}`;
+}
+
 async function garantirJpeg(blob) {
   const tipo = (blob.type || '').toLowerCase();
   if (tipo === 'image/jpeg' || tipo === 'image/jpg') return blob; // original, sem mexer
@@ -307,8 +381,8 @@ async function garantirJpeg(blob) {
 
 async function adicionarFoto(a, blob, dims) {
   if (a.fotos.length >= MAX_FOTOS) { aviso(`Limite de ${MAX_FOTOS} fotos por registro.`); return false; }
-  blob = await garantirJpeg(blob);
-  const d = dims && dims.w ? dims : await cam.dimensoes(blob);
+  blob = await prepararFoto(blob);
+  const d = await cam.dimensoes(blob);
   const thumb = await cam.miniatura(blob).catch(() => null);
   a.seqFoto = (a.seqFoto || 0) + 1;
   const ext = 'jpg';
@@ -396,7 +470,7 @@ async function sincronizar() {
       desenharSelo();
     }
     for (const i of inspsParaEnviar()) {
-      await api.chamar('inspecao', { dados: { id: i.id, idCliente: i.idCliente, nome: i.nome, tipoServico: i.servicoId || '4', inspetor: i.inspetor, data: i.data, foto: i.foto || '' } });
+      await api.chamar('inspecao', { dados: { id: i.id, idCliente: i.idCliente, nome: i.nome, tipoServico: i.servicoId || '4', inspetor: i.inspetor, data: i.data, foto: i.foto || '', endereco: i.enderecoEditado === false ? '' : (i.endereco || '') } });
       i.enviado = true;
       await db.gravar('inspecoes', i);
       desenharSelo();
@@ -463,13 +537,14 @@ function desenharSelo() {
 async function baixarConfig() {
   const r = await api.chamar('config', {}, 60000);
   S.checklist = r.checklist && r.checklist.length ? r.checklist : SEED_CHECKLIST;
-  S.inspecoes = mesclarInspecoes(r.inspecoes || []);
+  S.inspecoes = mesclarInspecoes(r.inspecoes || [], Date.now());
   S.elevadores = mesclarElevadores(r.elevadores || []);
   S.anosAbertos = null;
   if (r.tiposElevador && r.tiposElevador.length) S.tiposElevador = r.tiposElevador;
   if (r.tiposServico && r.tiposServico.length) S.tiposServico = r.tiposServico;
   S.baixadoEm = Date.now();
-  await db.kvGravar('config', { checklist: S.checklist, inspecoes: r.inspecoes || [], elevadores: r.elevadores || [], tiposElevador: S.tiposElevador, tiposServico: S.tiposServico, baixadoEm: S.baixadoEm });
+  S.formatoConfig = r.formato || 0;
+  await db.kvGravar('config', { formato: S.formatoConfig, checklist: S.checklist, inspecoes: r.inspecoes || [], elevadores: r.elevadores || [], tiposElevador: S.tiposElevador, tiposServico: S.tiposServico, baixadoEm: S.baixadoEm });
   cacheItens.chave = '';
   baixarMiniaturas();
 }
@@ -480,22 +555,45 @@ function mesclarElevadores(remotos) {
   const ids = new Set(remotos.map((e) => e.id));
   return lista.concat(S.elevLocais.filter((e) => !ids.has(e.id)));
 }
-function mesclarInspecoes(remotas) {
+// Edifício editado no celular vale mais que a cópia do servidor até subir e até a lista ser baixada de novo.
+function mesclarInspecoes(remotas, baixadoEm = 0) {
+  const locais = new Map(S.inspLocais.map((i) => [i.id, i]));
+  const lista = remotas.map((r) => {
+    const l = locais.get(r.id);
+    if (!l) return r;
+    if (!l.enviado || (l.alteradoEm || 0) > baixadoEm) { Object.keys(r).forEach((k) => { if (l[k] === undefined) l[k] = r[k]; }); return l; }
+    return r;
+  });
   const ids = new Set(remotas.map((i) => i.id));
-  return remotas.concat(S.inspLocais.filter((i) => !ids.has(i.id)));
+  return lista.concat(S.inspLocais.filter((i) => !ids.has(i.id)));
 }
+// Guarda a foto do prédio pequena (lado maior 240 px), mesmo que o servidor mande maior.
+async function reduzirDataUrl(u, lado = 240) {
+  if (!u || u.length < 40000) return u;
+  try {
+    const b = await (await fetch(u)).blob();
+    const mini = await cam.miniatura(b, lado);
+    if (!mini) return u;
+    return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(u); fr.readAsDataURL(mini); });
+  } catch (e) { return u; }
+}
+let baixandoMinis = false;
 async function baixarMiniaturas() {
-  if (!api.configurado() || !navigator.onLine) return;
-  const faltam = [...S.inspecoes].filter((i) => i.foto && !S.miniEdif[i.id])
+  if (!api.configurado() || !navigator.onLine || baixandoMinis) return;
+  const faltam = [...S.inspecoes].filter((i) => i.foto && !S.miniEdif[i.id] && !String(i.foto).startsWith('blob'))
     .sort((a, b) => dataParaOrdem(b.data) - dataParaOrdem(a.data)).slice(0, 40).map((i) => i.id);
   if (!faltam.length) return;
+  baixandoMinis = true;
   try {
-    const r = await api.chamar('miniaturas', { ids: faltam }, 90000);
-    Object.assign(S.miniEdif, r.miniaturas || {});
-    await db.kvGravar('miniEdif', S.miniEdif);
-    if (S.tela === 'inicio') desenharListaEdificios();
-    else if (S.tela === 'elevadores') desenhar();
+    for (let k = 0; k < faltam.length; k += 8) {
+      const r = await api.chamar('miniaturas', { ids: faltam.slice(k, k + 8) }, 90000);
+      for (const [id, u] of Object.entries(r.miniaturas || {})) S.miniEdif[id] = await reduzirDataUrl(u);
+      await db.kvGravar('miniEdif', S.miniEdif);
+      if (S.tela === 'inicio') desenharListaEdificios();
+      else if (S.tela === 'elevadores') desenhar();
+    }
   } catch (e) { /* fotos dos prédios são opcionais */ }
+  finally { baixandoMinis = false; }
 }
 async function baixarRemotas(inspId) {
   if (!api.configurado() || inspId === 'demo' || !navigator.onLine) return;
@@ -515,15 +613,26 @@ function ir(tela, empilhar = true) {
   // Versão nova baixada: abre quando o técnico volta para uma lista (nada fica pela metade).
   if (novaVersaoPronta && ['inicio', 'elevadores'].includes(tela)) { location.reload(); return; }
   S.tela = tela;
+  S.menu = false;
+  S.camDest = { aberto: false, parte: null };
   if (tela !== 'roteiro') S.trocaElev = false;
   if (empilhar && !['roteiro', 'inicio', 'carregando'].includes(tela) && antes !== tela) history.pushState({ t: tela }, '');
   desenhar();
   if (tela === 'camera') iniciarCamera();
 }
+let ignorarPop = false;
+function fecharMenu() {
+  S.menu = false;
+  if (history.state && history.state.t === 'menu') { ignorarPop = true; history.back(); }
+  desenhar();
+}
 function voltar() {
   const t = S.tela;
+  if (S.menu) { S.menu = false; desenhar(); return; }
+  if (t === 'camera' && S.camDest && S.camDest.aberto) { S.camDest = { aberto: false, parte: null }; desenharDestinoCamera(); return; }
   if (t === 'roteiro' && S.trocaElev) { S.trocaElev = false; desenhar(); return; }
   if (t === 'item' || t === 'inbox' || t === 'config') ir(S.sel.elevador ? 'roteiro' : 'inicio', false);
+  else if (t === 'novo-edificio' && S.novoEdif && S.novoEdif.editId) acoes['ne-cancelar']();
   else if (t === 'elevadores' || t === 'novo-edificio') ir('inicio', false);
   else if (t === 'organizar') ir('inbox', false);
   else if (t === 'camera') acoes['cam-fechar']();
@@ -588,7 +697,7 @@ function telaInicio() {
   return `<div class="tela">
     <header class="topo"><div class="topo-linha">
       <div><div class="sobre">Meu Elevador</div><div style="font-size:20px;font-weight:800">Edifícios</div></div>
-      <div style="display:flex;gap:8px;align-items:center"><span data-selo>${seloHtml()}</span><button class="icone-btn" data-a="ir-config" aria-label="Configurações">${I.engrenagem}</button></div>
+      <div style="display:flex;gap:8px;align-items:center"><span data-selo>${seloHtml()}</span>${botaoMenu()}</div>
     </div></header>
     <div class="rolagem"><div class="pad">
       ${demo && S.inspecoes.length ? `<div class="aviso">Modo demonstração: nada é enviado. Para ligar à planilha, abra as configurações e informe a chave de acesso.</div>` : ''}
@@ -626,12 +735,18 @@ function telaElevadores() {
   const insp = S.inspecoes.find((i) => i.id === S.escolhaInsp);
   if (!insp) return telaInicio();
   const elevs = S.elevadores.filter((e) => e.idCliente === insp.idCliente);
+  const end = String(insp.endereco || '').trim();
   return `<div class="tela">
-    <header class="cab"><button class="voltar" data-a="ir-inicio">${I.esq}Edifícios</button><span class="dir">${esc(insp.data || '')}</span></header>
+    <header class="cab"><button class="voltar" data-a="ir-inicio">${I.esq}Edifícios</button><span class="dir">${esc(insp.data || '')}</span>${botaoMenu(true)}</header>
     <div class="rolagem"><div class="pad">
       <div style="display:flex;gap:14px;align-items:center">
         ${fotoEdificio(insp, 'g')}
         <div style="min-width:0"><h1 class="titulo" style="font-size:22px">${esc(insp.nome)}</h1><div class="ajuda" style="font-size:13px;margin-top:4px">${esc([insp.tipoServico, insp.inspetor].filter(Boolean).join(' · '))}</div></div>
+      </div>
+      <div class="edif-acoes">
+        ${end ? `<a class="pin" href="${esc(urlMapa(end))}" target="_blank" rel="noopener"><span>${I.pin()}</span><span class="pin-txt"><b>Abrir no Google Maps</b><span>${esc(rotuloEndereco(end))}</span></span><span style="color:#5F6670;display:flex">${I.dir}</span></a>`
+          : `<button class="pin vazio" data-a="editar-edificio" data-id="${esc(insp.id)}"><span>${I.pin()}</span><span class="pin-txt"><b>Sem endereço</b><span>Toque para digitar ou usar a localização do celular.</span></span></button>`}
+        <button class="btn btn-leve" data-a="editar-edificio" data-id="${esc(insp.id)}">${I.lapis}Editar edifício</button>
       </div>
       <div class="rotulo" style="margin-top:4px">Escolha o elevador</div>
       ${elevs.map((e) => {
@@ -651,19 +766,30 @@ function telaElevadores() {
   </div>`;
 }
 
-// ---------- Novo edifício ----------
+// ---------- Novo edifício / editar edifício ----------
 function telaNovoEdificio() {
   const f = S.novoEdif;
+  const editando = !!f.editId;
+  const insp = editando ? S.inspecoes.find((i) => i.id === f.editId) : null;
   const fotoMeta = f.fotoId ? S.fotos.get(f.fotoId) : null;
+  const fotoAtual = !fotoMeta && insp && (S.miniEdif[insp.id] || insp.fotoLocal) ? fotoEdificio(insp, 'g') : '';
+  const voltarPara = editando ? 'ne-cancelar' : 'ir-inicio';
   return `<div class="tela branca">
-    <header class="cab"><button class="voltar" data-a="ir-inicio">${I.esq}Edifícios</button><span class="dir">Novo edifício</span></header>
+    <header class="cab"><button class="voltar" data-a="${voltarPara}">${I.esq}${editando ? 'Voltar' : 'Edifícios'}</button><span class="dir">${editando ? 'Editar edifício' : 'Novo edifício'}</span></header>
     <div class="rolagem"><div class="pad" style="gap:16px">
-      <h1 class="titulo">Novo edifício</h1>
+      <h1 class="titulo">${editando ? 'Editar edifício' : 'Novo edifício'}</h1>
       <section style="display:flex;flex-direction:column;gap:6px">
         <label class="rot" for="ne-nome">Nome do edifício</label>
         <input id="ne-nome" type="text" value="${esc(f.nome)}" placeholder="Ex.: Ed. Edgar" autocomplete="off">
       </section>
-      <section style="display:flex;flex-direction:column;gap:8px">
+      <section style="display:flex;flex-direction:column;gap:6px">
+        <label class="rot" for="ne-endereco">Endereço${editando ? '' : ' (opcional)'}</label>
+        <textarea id="ne-endereco" rows="2" placeholder="Rua, número, bairro, cidade" autocomplete="off">${esc(f.endereco || '')}</textarea>
+        <button class="btn btn-leve" data-a="ne-local">${I.alvo}${f.buscandoLocal ? 'Pegando a localização…' : 'Usar a localização do celular'}</button>
+        ${f.enderecoOrigem === 'servico' && f.endereco === f.enderecoOriginal ? '<div class="ajuda">Este endereço veio do cadastro do cliente no Vendas.</div>' : ''}
+        ${f.endereco && ehCoordenada(f.endereco) ? '<div class="ajuda">Vai como coordenadas (latitude, longitude). O Google Maps abre no ponto exato.</div>' : ''}
+      </section>
+      ${editando ? '' : `<section style="display:flex;flex-direction:column;gap:8px">
         <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Quantos elevadores?</div>
         <div class="passo">
           <button class="btn btn-leve" data-a="ne-menos" aria-label="Menos um elevador">–</button>
@@ -673,11 +799,11 @@ function telaNovoEdificio() {
         <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148;margin-top:4px">Tipo ${f.qtd > 1 ? 'dos elevadores' : 'do elevador'}</div>
         ${chipsTipo(f.tipo, 'ne-tipo')}
         <div class="ajuda">Os elevadores entram como Elevador 1, Elevador 2… Na próxima tela dá para trocar o nome e o tipo de cada um.</div>
-      </section>
+      </section>`}
       <section style="display:flex;flex-direction:column;gap:8px">
-        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Foto do edifício (opcional)</div>
-        ${fotoMeta ? `<div class="quad" style="width:120px">${img(fotoMeta.id)}</div>` : ''}
-        <button class="btn btn-leve" data-a="ne-foto">${I.camera(20)}${fotoMeta ? 'Tirar outra foto' : 'Tirar foto do edifício'}</button>
+        <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Foto do edifício${editando ? '' : ' (opcional)'}</div>
+        ${fotoMeta ? `<div class="quad" style="width:120px">${img(fotoMeta.id)}</div>` : fotoAtual}
+        <button class="btn btn-leve" data-a="ne-foto">${I.camera(20)}${fotoMeta || fotoAtual ? 'Trocar a foto' : 'Tirar foto do edifício'}</button>
       </section>
       <section style="display:flex;flex-direction:column;gap:8px">
         <div class="rot" style="font-size:13px;font-weight:700;color:#3B4148">Serviço</div>
@@ -691,7 +817,9 @@ function telaNovoEdificio() {
         <input id="ne-inspetor" type="text" value="${esc(f.inspetor)}" placeholder="Seu nome" autocomplete="off">
       </section>
     </div></div>
-    <div class="rodape"><button class="btn btn-escuro btn-grande" data-a="ne-salvar">Cadastrar edifício</button></div>
+    <div class="rodape">${editando
+      ? '<div class="grade2"><button class="btn btn-leve" data-a="ne-cancelar">Cancelar</button><button class="btn btn-escuro" data-a="ne-salvar">Salvar</button></div>'
+      : '<button class="btn btn-escuro btn-grande" data-a="ne-salvar">Cadastrar edifício</button>'}</div>
   </div>`;
 }
 
@@ -713,7 +841,7 @@ function telaRoteiro() {
         </div>
         <div><div class="progresso-num">${feitos}<small>/${itens.length}</small></div><div class="progresso-rot">itens feitos</div></div>
       </div>
-      <div class="topo-linha" style="margin-top:10px"><span data-selo>${seloHtml()}</span><button class="icone-btn" data-a="ir-config" aria-label="Configurações">${I.engrenagem}</button></div>
+      <div class="topo-linha" style="margin-top:10px"><span data-selo>${seloHtml()}</span>${botaoMenu()}</div>
       <div class="barra"><div style="width:${pct}%"></div></div>
     </header>
     <div class="rolagem"><div class="pad">
@@ -827,22 +955,90 @@ function telaItem() {
   </div>`;
 }
 
-function telaCamera() {
+// Destino do registro que está sendo fotografado (item, anotação livre de uma parte ou organizar depois).
+function ctxCameraHtml() {
   const a = anotPorId(S.editId);
   const it = S.cam.link ? itensAtuais().porId.get(S.cam.link) : null;
   const parte = !it && a && a.livre && a.parteNum ? a.parteNum : '';
-  const titulo = it ? 'Vai direto para o item' : parte ? 'Anotação livre' : 'Registro livre';
-  const texto = it ? NOMES_PARTES[it.num] + ' › ' + it.curto : parte ? 'Vai para ' + NOMES_PARTES[parte] : 'Organize depois em A organizar';
+  const titulo = it ? 'Vai para o item' : parte ? 'Anotação livre' : 'Registro livre · toque para escolher';
+  const texto = it ? NOMES_PARTES[it.num] + ' › ' + it.curto : parte ? 'Vai para ' + NOMES_PARTES[parte] : 'Parte e item do elevador';
+  return `<button class="cam-ctx" data-a="cam-destino" aria-haspopup="dialog" aria-label="Escolher a parte e o item deste registro">
+      <span class="t">${titulo}</span><span class="x">${esc(texto)}</span><span class="seta-ctx">${I.baixo}</span></button>`;
+}
+function destinoCameraHtml() {
+  const d = S.camDest;
+  if (!d || !d.aberto) return '';
+  const a = anotPorId(S.editId);
+  const { partes, itens } = itensAtuais();
+  const m = marcas();
+  const atualItem = S.cam.link;
+  const atualParte = !atualItem && a && a.livre ? a.parteNum : '';
+  let corpo;
+  if (!d.parte) {
+    const nx = proximoPendente(m, null);
+    corpo = `<div class="rotulo">Para onde vai este registro?</div>
+      ${nx ? `<button class="dest-linha sugerido" data-a="cam-dest-item" data-id="${esc(nx.id)}"><span class="dest-k">Próximo do roteiro · ${esc(nomeParte(nx.num))}</span><b>${esc(nx.curto)}</b></button>` : ''}
+      <div class="dest-lista">${partes.map((p) => {
+        const its = itens.filter((i) => i.num === p.num);
+        const feitas = its.filter((i) => m[i.id]).length;
+        const aqui = (atualItem && its.some((i) => i.id === atualItem)) || atualParte === p.num;
+        return `<button class="dest-parte ${aqui ? 'sel' : ''}" data-a="cam-dest-parte" data-id="${p.num}">
+          <span class="selo-num ${feitas === its.length ? 'feita' : ''}">${p.num}</span><span class="nome">${esc(p.nome)}</span>
+          <span class="parte-cont">${feitas}/${its.length}</span><span style="color:#5F6670;display:flex">${I.dir}</span></button>`;
+      }).join('')}</div>
+      <button class="dest-linha ${!atualItem && !atualParte ? 'sel' : ''}" data-a="cam-dest-nenhum"><b>Organizar depois</b><span class="dest-k">Vai para A organizar, sem parte</span></button>`;
+  } else {
+    const its = itens.filter((i) => i.num === d.parte);
+    corpo = `<button class="voltar" style="padding:0;min-height:36px" data-a="cam-dest-partes">${I.esq}Partes</button>
+      <div class="rotulo">${esc(nomeParte(d.parte))}</div>
+      <div class="dest-lista">${its.map((i) => {
+        const s = SITUACOES[m[i.id] || 'pend'];
+        return `<button class="item-linha ${atualItem === i.id ? 'prox' : ''}" data-a="cam-dest-item" data-id="${esc(i.id)}">
+          <span class="bola ${m[i.id] ? '' : 'pend'}" style="${m[i.id] ? `background:${s.bola}` : ''}">${s.sinal}</span>
+          <span class="nome">${esc(i.curto)}</span><span class="est" style="color:${s.cor}">${s.rot}</span></button>`;
+      }).join('')}
+      <button class="item-linha nova-anot ${atualParte === d.parte ? 'prox' : ''}" data-a="cam-dest-livre" data-id="${d.parte}">
+        <span class="bola mais-bola" aria-hidden="true">+</span><span class="nome">Anotação livre de ${esc(NOMES_PARTES[d.parte] || nomeParte(d.parte))}</span></button></div>`;
+  }
+  return `<div class="folha-fundo" data-a="cam-dest-fechar"></div>
+    <div class="folha alta" role="dialog" aria-modal="true" aria-label="Parte e item do registro">${corpo}
+      <button class="btn btn-leve" data-a="cam-dest-fechar">Fechar</button></div>`;
+}
+function desenharDestinoCamera() {
+  const c = document.getElementById('cam-ctx-area');
+  if (c) c.innerHTML = ctxCameraHtml();
+  const f = document.getElementById('cam-destino');
+  if (f) f.innerHTML = destinoCameraHtml();
+}
+function definirDestino(itemId, parteNum) {
+  const a = anotPorId(S.editId);
+  if (!a) return;
+  const it = itemId ? itensAtuais().porId.get(itemId) : null;
+  if (it) {
+    Object.assign(a, { itemId: it.id, livre: false, parteNum: it.num, parteLaudo: it.parteElevador || '' });
+    S.cam.link = it.id; S.itemId = it.id; S.ultimaParte = it.num; S.aberta = it.num;
+  } else if (parteNum) {
+    Object.assign(a, { itemId: null, livre: true, parteNum, parteLaudo: PARTE_LAUDO_PADRAO[parteNum] || '' });
+    S.cam.link = null; S.ultimaParte = parteNum; S.aberta = parteNum;
+  } else {
+    Object.assign(a, { itemId: null, livre: false, parteNum: '', parteLaudo: '' });
+    S.cam.link = null;
+  }
+  salvarAnot(a);
+  S.camDest = { aberto: false, parte: null };
+  desenharDestinoCamera();
+}
+function telaCamera() {
+  const a = anotPorId(S.editId);
   return `<div class="tela camera">
     <div class="cam-topo">
       <button class="icone-btn" style="width:44px;height:44px;border-radius:22px" data-a="cam-fechar" aria-label="Fechar a câmera">${I.x()}</button>
-      <div class="cam-ctx"><div class="t">${titulo}</div><div class="x">${esc(texto)}</div></div>
-      ${it || parte ? `<button class="cam-soltar" data-a="cam-soltar">Soltar</button>` : ''}
+      <div id="cam-ctx-area" class="cam-ctx-area">${ctxCameraHtml()}</div>
     </div>
     <div class="visor">
       <video id="video" playsinline muted autoplay></video>
       <div class="msg ${S.cam.pronta && !S.cam.erro ? 'oculto' : ''}" id="cam-msg">${S.cam.erro ? esc(S.cam.erro) : 'Abrindo a câmera…'}</div>
-      <div class="res ${S.cam.res ? '' : 'oculto'}" id="cam-res">${S.cam.res ? `${S.cam.res.w}×${S.cam.res.h}` : ''}</div>
+      <div class="res ${S.cam.res ? '' : 'oculto'}" id="cam-res">${S.cam.res ? `Grava ${tamanhoGravado(S.cam.res.w, S.cam.res.h)}` : ''}</div>
       <div class="flash" id="flash"></div>
     </div>
     <div class="cam-base">
@@ -858,6 +1054,7 @@ function telaCamera() {
         <button data-a="cam-lanterna" id="cam-lanterna" class="${cam.temLanterna() ? '' : 'oculto'}">${I.lanterna}Lanterna</button>
       </div>
     </div>
+    <div id="cam-destino">${destinoCameraHtml()}</div>
   </div>`;
 }
 function tiraCamera(a) {
@@ -873,7 +1070,7 @@ function atualizarCamera() {
   const msg = document.getElementById('cam-msg');
   if (msg) { msg.classList.toggle('oculto', S.cam.pronta && !S.cam.erro); msg.textContent = S.cam.erro || 'Abrindo a câmera…'; }
   const res = document.getElementById('cam-res');
-  if (res && S.cam.res) { res.classList.remove('oculto'); res.textContent = `${S.cam.res.w}×${S.cam.res.h}`; }
+  if (res && S.cam.res) { res.classList.remove('oculto'); res.textContent = `Grava ${tamanhoGravado(S.cam.res.w, S.cam.res.h)}`; }
   const l = document.getElementById('cam-lanterna');
   if (l) { l.classList.toggle('oculto', !cam.temLanterna()); l.style.background = S.cam.lanterna ? '#FFC000' : ''; l.style.color = S.cam.lanterna ? '#1C1F23' : ''; }
   carregarMiniaturas();
@@ -959,7 +1156,7 @@ function telaInbox() {
     <header style="background:#fff;padding:calc(16px + var(--topo)) 16px 16px;border-bottom:1px solid #E3E6EA">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
         <h1 style="margin:0;font-size:22px;font-weight:800">A organizar</h1>
-        ${lista.length > 1 ? `<button class="btn btn-leve" style="min-height:40px" data-a="alternar-selecao">${S.selecionando ? 'Cancelar' : 'Juntar'}</button>` : ''}
+        <div style="display:flex;gap:8px;align-items:center">${lista.length > 1 ? `<button class="btn btn-leve" style="min-height:40px" data-a="alternar-selecao">${S.selecionando ? 'Cancelar' : 'Juntar'}</button>` : ''}${botaoMenu(true)}</div>
       </div>
       <p style="margin:6px 0 0;font-size:13px;color:#5F6670;line-height:1.4">${S.selecionando ? 'Marque os registros que são da mesma coisa. Eles viram um só, com até 8 fotos.' : 'Registros feitos fora do roteiro. Só entram no laudo depois de ganhar parte e verificação.'}</p>
     </header>
@@ -1044,11 +1241,66 @@ function estadoEnvioHtml() {
   }
   return `<div class="aviso ${S.sync.erro ? 'erro' : ''}">${linhas.map(esc).join('<br>')}</div>`;
 }
+// ---------- Atualizar o app pelo botão ----------
+const numVersao = (v) => String(v || '0').split('.').map((x) => parseInt(x, 10) || 0);
+function versaoMaior(a, b) {
+  const x = numVersao(a); const y = numVersao(b);
+  for (let k = 0; k < Math.max(x.length, y.length); k++) { if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); }
+  return false;
+}
+function versaoAppHtml() {
+  const u = S.atualizacao || { estado: '' };
+  const linha = {
+    verificando: 'Procurando versão nova…',
+    nova: `Versão ${esc(u.versao)} disponível.`,
+    atual: 'Está na versão mais nova.',
+    offline: 'Sem internet. Conecte para procurar versão nova.',
+    erro: 'Não deu para procurar agora. Tente de novo em instantes.',
+    atualizando: 'Baixando a versão nova… o app reabre sozinho.',
+  }[u.estado] || '';
+  const botao = u.estado === 'nova'
+    ? `<button class="btn btn-escuro" data-a="atualizar-app">Atualizar para a versão ${esc(u.versao)}</button>`
+    : u.estado === 'atualizando' ? '<button class="btn btn-escuro" disabled>Atualizando…</button>'
+    : `<button class="btn btn-leve" data-a="verificar-app" ${u.estado === 'verificando' ? 'disabled' : ''}>Procurar atualização</button>`;
+  return `<div class="aviso">Você está na versão <b>${VERSAO_APP}</b>.${linha ? `<br>${linha}` : ''}<br>Atualizar não apaga anotações, fotos nem a chave.</div>
+    <div style="margin-top:8px">${botao}</div>`;
+}
+function desenharVersaoApp() { const c = document.getElementById('cfg-versao'); if (c) c.innerHTML = versaoAppHtml(); }
+async function verificarAtualizacao() {
+  if (!navigator.onLine) { S.atualizacao = { estado: 'offline' }; desenharVersaoApp(); return; }
+  S.atualizacao = { estado: 'verificando' }; desenharVersaoApp();
+  try {
+    const r = await fetch(`versao.json?x=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    S.atualizacao = versaoMaior(j.versao, VERSAO_APP) ? { estado: 'nova', versao: j.versao } : { estado: 'atual' };
+  } catch (e) { S.atualizacao = { estado: navigator.onLine ? 'erro' : 'offline' }; }
+  desenharVersaoApp();
+}
+async function atualizarApp() {
+  S.atualizacao = { ...S.atualizacao, estado: 'atualizando' }; desenharVersaoApp();
+  const forcar = () => { location.href = 'atualizar.html'; };
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (!reg) { forcar(); return; }
+    // A versão nova é baixada inteira antes de trocar; só então o app reabre.
+    const trocou = new Promise((ok) => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }));
+    await reg.update();
+    const limite = new Promise((ok) => setTimeout(() => ok('tempo'), 45000));
+    if ((await Promise.race([trocou, limite])) === 'tempo') { forcar(); return; }
+    location.reload();
+  } catch (e) { forcar(); }
+}
+
 function telaConfig() {
   return `<div class="tela branca">
     <header class="cab"><button class="voltar" data-a="${S.sel.elevador ? 'ir-roteiro' : 'ir-inicio'}">${I.esq}Voltar</button><span class="dir">Versão ${VERSAO_APP}</span></header>
     <div class="rolagem"><div class="pad" style="gap:18px">
       <h1 class="titulo">Configurações</h1>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">Versão do app</div>
+        <div id="cfg-versao">${versaoAppHtml()}</div>
+      </section>
       <section style="display:flex;flex-direction:column;gap:8px">
         <div class="rotulo">Envio</div>
         <div id="cfg-estado">${estadoEnvioHtml()}</div>
@@ -1058,8 +1310,17 @@ function telaConfig() {
         <div class="rotulo">Câmera do botão amarelo</div>
         <div class="lista">
           <button class="opcao ${S.cfg.camModo !== 'celular' ? 'sel' : ''}" data-a="cfg-cam" data-id="app"><span class="radio"></span><span class="nome"><b>Câmera do app</b><br><span class="ajuda">Várias fotos seguidas sem sair da tela.</span></span></button>
-          <button class="opcao ${S.cfg.camModo === 'celular' ? 'sel' : ''}" data-a="cfg-cam" data-id="celular"><span class="radio"></span><span class="nome"><b>Câmera do celular</b><br><span class="ajuda">Resolução máxima do aparelho, uma foto por vez.</span></span></button>
+          <button class="opcao ${S.cfg.camModo === 'celular' ? 'sel' : ''}" data-a="cfg-cam" data-id="celular"><span class="radio"></span><span class="nome"><b>Câmera do celular</b><br><span class="ajuda">Abre o app de câmera do aparelho, uma foto por vez.</span></span></button>
         </div>
+      </section>
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="rotulo">Tamanho das fotos</div>
+        <div class="lista">${[
+          ['appsheet', 'Igual ao AppSheet', '800×1066, cerca de 300 KB. É o tamanho que vai hoje para o laudo.'],
+          ['grande', 'Grande', '2048 px no lado maior, cerca de 1 MB.'],
+          ['original', 'Original do celular', 'Sem reduzir, de 2 a 6 MB por foto.'],
+        ].map(([id, nome, txt]) => `<button class="opcao ${(S.cfg.fotoTamanho || 'appsheet') === id ? 'sel' : ''}" data-a="cfg-foto" data-id="${id}"><span class="radio"></span><span class="nome"><b>${nome}</b><br><span class="ajuda">${txt}</span></span></button>`).join('')}</div>
+        <div class="ajuda">Vale para as próximas fotos. As que já foram tiradas não mudam.</div>
       </section>
       <section style="display:flex;flex-direction:column;gap:8px">
         <div class="rotulo">Servidor</div>
@@ -1102,12 +1363,12 @@ function desenhar() {
   const rol = raiz.querySelector('.rolagem');
   const topo = telaDesenhada === S.tela && rol ? rol.scrollTop : 0;
   const telas = { carregando: telaCarregando, inicio: telaInicio, elevadores: telaElevadores, 'novo-edificio': telaNovoEdificio, roteiro: telaRoteiro, item: telaItem, camera: telaCamera, nota: telaNota, inbox: telaInbox, organizar: telaOrganizar, config: telaConfig };
-  raiz.innerHTML = (telas[S.tela] || telaCarregando)();
+  raiz.innerHTML = (telas[S.tela] || telaCarregando)() + (S.menu ? menuHtml() : '');
   const novo = raiz.querySelector('.rolagem');
   if (novo && topo) novo.scrollTop = topo;
   telaDesenhada = S.tela;
   carregarMiniaturas();
-  if (S.tela === 'config') mostrarEspaco();
+  if (S.tela === 'config') { mostrarEspaco(); if (!S.atualizacao || ['', 'erro', 'offline'].includes(S.atualizacao.estado)) verificarAtualizacao(); }
   if (S.tela === 'roteiro' && S.recem) {
     const alvo = raiz.querySelector('.recem');
     if (alvo) alvo.scrollIntoView({ block: S.recem.startsWith('parte:') ? 'start' : 'center' });
@@ -1220,8 +1481,41 @@ const acoes = {
   'troca-novo-elev': () => { S.trocaElev = false; S.escolhaInsp = S.sel.inspecao; S.formElev = { id: '', nome: '', tipo: 'Tração com Casa de Máquinas' }; ir('elevadores'); },
   'nova-anot-parte': (num) => registrar(null, num),
   'novo-edificio': () => {
-    S.novoEdif = { nome: '', qtd: 1, tipo: 'Tração com Casa de Máquinas', servico: '4', inspetor: S.cfg.inspetor || '', fotoId: '' };
+    S.novoEdif = { nome: '', endereco: '', qtd: 1, tipo: 'Tração com Casa de Máquinas', servico: '4', inspetor: S.cfg.inspetor || '', fotoId: '' };
     ir('novo-edificio');
+  },
+  'editar-edificio': (id) => {
+    const insp = S.inspecoes.find((i) => i.id === id);
+    if (!insp) return;
+    const servico = S.tiposServico.find((t) => String(t.id) === String(insp.servicoId)) || S.tiposServico.find((t) => t.nome === insp.tipoServico) || {};
+    S.novoEdif = {
+      editId: id, nome: insp.nome || '', endereco: insp.endereco || '', enderecoOriginal: insp.endereco || '', enderecoOrigem: insp.enderecoOrigem || '',
+      servico: servico.id || insp.servicoId || '4', inspetor: insp.inspetor || '', fotoId: '',
+    };
+    S.escolhaInsp = id;
+    S.menu = false;
+    ir('novo-edificio');
+  },
+  'ne-cancelar': async () => {
+    const f = S.novoEdif;
+    if (f && f.fotoId) await removerFotoDados(f.fotoId);
+    S.novoEdif = null;
+    ir('elevadores', false);
+  },
+  'ne-local': () => {
+    const f = S.novoEdif;
+    if (!navigator.geolocation) { aviso('Este celular não informa a localização.'); return; }
+    f.buscandoLocal = true; desenhar();
+    navigator.geolocation.getCurrentPosition((p) => {
+      f.buscandoLocal = false;
+      f.endereco = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`;
+      aviso(`Localização marcada (precisão de ${Math.round(p.coords.accuracy)} m).`);
+      desenhar();
+    }, (e) => {
+      f.buscandoLocal = false;
+      aviso(e && e.code === 1 ? 'O celular não deixou usar a localização. Libere nas permissões do navegador.' : 'Não deu para pegar a localização agora. Tente de novo perto de uma janela.');
+      desenhar();
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   },
   'ne-menos': () => { S.novoEdif.qtd = Math.max(1, S.novoEdif.qtd - 1); desenhar(); },
   'ne-mais': () => { S.novoEdif.qtd = Math.min(20, S.novoEdif.qtd + 1); desenhar(); },
@@ -1234,9 +1528,38 @@ const acoes = {
     if (!nome) { aviso('Escreva o nome do edifício.'); return; }
     const demo = !api.configurado();
     const servico = S.tiposServico.find((t) => String(t.id) === String(f.servico)) || {};
+    const endereco = (f.endereco || '').trim();
+    if (f.editId) {
+      const atual = S.inspecoes.find((i) => i.id === f.editId);
+      if (!atual) { ir('inicio'); return; }
+      let l = S.inspLocais.find((i) => i.id === f.editId);
+      if (!l) { l = { ...atual }; S.inspLocais.push(l); }
+      const doServicoSemMudar = f.enderecoOrigem === 'servico' && endereco === f.enderecoOriginal;
+      Object.assign(l, {
+        nome, endereco, enderecoOrigem: endereco ? (doServicoSemMudar ? 'servico' : 'inspecao') : '', enderecoEditado: !doServicoSemMudar,
+        servicoId: f.servico, tipoServico: servico.nome || l.tipoServico || '', inspetor: (f.inspetor || '').trim(),
+        enviado: demo || inspDemo(l.id), demo: demo || inspDemo(l.id), alteradoEm: Date.now(),
+      });
+      if (f.fotoId) {
+        const meta = S.fotos.get(f.fotoId);
+        if (meta) { meta.inspecaoId = l.id; meta.nome = `${l.id}.Foto_Edificio.${hhmmss()}.jpg`; await db.gravar('fotos', meta); }
+        l.fotoLocal = f.fotoId;
+        delete S.miniEdif[l.id];
+        await db.kvGravar('miniEdif', S.miniEdif);
+      }
+      const k = S.inspecoes.indexOf(atual);
+      if (k >= 0) S.inspecoes[k] = l;
+      await db.gravar('inspecoes', l);
+      S.novoEdif = null;
+      agendarSync();
+      aviso('Edifício atualizado.');
+      ir('elevadores', false);
+      return;
+    }
     const insp = {
       id: novoId(), idCliente: demo ? 'demo-' + novoId() : novoId(), nome, data: hojeBR(), inspetor: (f.inspetor || '').trim(),
       servicoId: f.servico, tipoServico: servico.nome || '', foto: '', fotoLocal: f.fotoId || '', enviado: demo, demo,
+      endereco, enderecoOrigem: endereco ? 'inspecao' : '', alteradoEm: Date.now(),
     };
     if (insp.inspetor && insp.inspetor !== S.cfg.inspetor) { S.cfg.inspetor = insp.inspetor; await db.kvGravar('cfg', S.cfg); }
     if (f.fotoId) {
@@ -1270,6 +1593,17 @@ const acoes = {
   'ir-roteiro': () => { if (!S.sel.elevador) { ir('inicio'); return; } ir('roteiro'); },
   'ir-inbox': () => { S.selecionando = false; S.marcados.clear(); ir('inbox'); },
   'ir-config': () => ir('config'),
+  'abrir-menu': () => { S.menu = true; history.pushState({ t: 'menu' }, ''); desenhar(); },
+  'fechar-menu': () => fecharMenu(),
+  'menu-ir': (destino) => {
+    S.menu = false;
+    if (history.state && history.state.t === 'menu') history.replaceState({ t: 'base' }, '');
+    if (destino === 'inicio') acoes['ir-inicio']();
+    else if (destino === 'elevadores') { S.escolhaInsp = S.sel.inspecao || S.escolhaInsp; S.formElev = null; ir('elevadores'); }
+    else if (destino === 'roteiro') acoes['ir-roteiro']();
+    else if (destino === 'inbox') acoes['ir-inbox']();
+    else if (destino === 'config') acoes['ir-config']();
+  },
   'atualizar-lista': async () => {
     if (!navigator.onLine) { aviso('Sem internet agora.'); return; }
     aviso('Atualizando…');
@@ -1304,14 +1638,19 @@ const acoes = {
     }
     ir(S.cam.de || 'roteiro', false);
   },
-  'cam-soltar': () => {
+  'cam-soltar': () => definirDestino(null, null),
+  'cam-destino': () => {
     const a = anotPorId(S.editId);
-    S.cam.link = null;
-    if (a) { a.itemId = null; a.livre = false; a.parteNum = ''; a.parteLaudo = ''; salvarAnot(a); }
-    telaDesenhada = '';
-    desenhar();
-    iniciarCamera();
+    const it = S.cam.link ? itensAtuais().porId.get(S.cam.link) : null;
+    S.camDest = { aberto: true, parte: it ? it.num : (a && a.livre && a.parteNum) || null };
+    desenharDestinoCamera();
   },
+  'cam-dest-fechar': () => { S.camDest = { aberto: false, parte: null }; desenharDestinoCamera(); },
+  'cam-dest-parte': (num) => { S.camDest.parte = num; desenharDestinoCamera(); },
+  'cam-dest-partes': () => { S.camDest.parte = null; desenharDestinoCamera(); },
+  'cam-dest-item': (id) => definirDestino(id, null),
+  'cam-dest-livre': (num) => definirDestino(null, num),
+  'cam-dest-nenhum': () => definirDestino(null, null),
   'cam-disparar': async () => {
     const a = anotPorId(S.editId);
     if (!a) return;
@@ -1451,6 +1790,9 @@ const acoes = {
 
   'sync-agora': () => { if (!navigator.onLine) { aviso('Sem internet agora.'); return; } sincronizar(); },
   'cfg-cam': async (modo) => { S.cfg.camModo = modo; await db.kvGravar('cfg', S.cfg); desenhar(); },
+  'verificar-app': () => verificarAtualizacao(),
+  'atualizar-app': () => atualizarApp(),
+  'cfg-foto': async (t) => { S.cfg.fotoTamanho = t; await db.kvGravar('cfg', S.cfg); desenhar(); },
   'cfg-salvar': async () => {
     S.cfg.url = document.getElementById('cfg-url').value.trim();
     S.cfg.chave = document.getElementById('cfg-chave').value.trim();
@@ -1483,7 +1825,7 @@ const acoes = {
 };
 
 async function fotoDoEdificio(arquivo) {
-  const blob = await garantirJpeg(arquivo);
+  const blob = await prepararFoto(arquivo);
   const d = await cam.dimensoes(blob);
   const thumb = await cam.miniatura(blob).catch(() => null);
   const antigo = S.novoEdif && S.novoEdif.fotoId;
@@ -1530,11 +1872,12 @@ async function iniciar() {
   const conf = await db.kvLer('config', null);
   if (conf) {
     S.checklist = conf.checklist && conf.checklist.length ? conf.checklist : SEED_CHECKLIST;
-    S.inspecoes = mesclarInspecoes(conf.inspecoes || []);
+    S.inspecoes = mesclarInspecoes(conf.inspecoes || [], conf.baixadoEm || 0);
     S.elevadores = mesclarElevadores(conf.elevadores || []);
     if (conf.tiposElevador && conf.tiposElevador.length) S.tiposElevador = conf.tiposElevador;
     if (conf.tiposServico && conf.tiposServico.length) S.tiposServico = conf.tiposServico;
     S.baixadoEm = conf.baixadoEm || 0;
+    S.formatoConfig = conf.formato || 0;
   }
   if (!api.configurado()) {
     // Demonstração só quando o checklist vem junto com o app (versão de teste).
@@ -1570,6 +1913,7 @@ async function iniciar() {
     if (id === 'elev-nome' && S.formElev) { S.formElev.nome = ev.target.value; return; }
     if (id === 'ne-nome' && S.novoEdif) { S.novoEdif.nome = ev.target.value; return; }
     if (id === 'ne-inspetor' && S.novoEdif) { S.novoEdif.inspetor = ev.target.value; return; }
+    if (id === 'ne-endereco' && S.novoEdif) { S.novoEdif.endereco = ev.target.value; return; }
     if (ev.target.id === 'texto') {
       const a = anotPorId(S.editId);
       if (a) { a.texto = ev.target.value; clearTimeout(timersTexto.get(a.id)); timersTexto.set(a.id, setTimeout(() => salvarAnot(a), 600)); }
@@ -1580,7 +1924,7 @@ async function iniciar() {
   entradaGaleria().addEventListener('change', arquivosEscolhidos);
   window.addEventListener('online', () => { desenharSelo(); agendarSync(500); });
   window.addEventListener('offline', desenharSelo);
-  window.addEventListener('popstate', () => voltar());
+  window.addEventListener('popstate', () => { if (ignorarPop) { ignorarPop = false; return; } voltar(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) agendarSync(800); else if (S.tela === 'camera') cam.fechar(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.tela === 'camera') iniciarCamera(); });
 
@@ -1594,7 +1938,8 @@ async function iniciar() {
   }
 
   if (api.configurado() && navigator.onLine) {
-    if (!S.baixadoEm || Date.now() - S.baixadoEm > 6 * 3600 * 1000) {
+    // Lista baixada por uma versão antiga do servidor (sem foto e endereço): baixa de novo agora.
+    if (!S.baixadoEm || Date.now() - S.baixadoEm > 6 * 3600 * 1000 || S.formatoConfig !== FORMATO_CONFIG) {
       baixarConfig().then(() => { if (['inicio', 'roteiro', 'elevadores'].includes(S.tela)) desenhar(); }).catch(() => {});
     } else {
       baixarMiniaturas();
