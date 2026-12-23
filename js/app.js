@@ -6,7 +6,7 @@ import * as db from './db.js';
 import * as api from './api.js';
 import * as cam from './camera.js';
 
-const VERSAO_APP = '1.1.1';
+const VERSAO_APP = '1.1.2';
 const MAX_FOTOS = 8;
 
 const NOMES_PARTES = {
@@ -147,8 +147,21 @@ function aviso(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.remove('oculto');
+  posicionarAviso();
   clearTimeout(timerAviso);
-  timerAviso = setTimeout(() => t.classList.add('oculto'), 3000);
+  timerAviso = setTimeout(() => t.classList.add('oculto'), 2600);
+}
+// O aviso fica embaixo, logo acima da barra de botões da tela, para não tampar o título nem a navegação.
+function posicionarAviso() {
+  const t = document.getElementById('toast');
+  if (!raiz || !t) return;
+  const alt = window.innerHeight;
+  let topoBarra = alt;
+  raiz.querySelectorAll('.rodape, .prox-barra, .nav, .cam-base').forEach((b) => {
+    const r = b.getBoundingClientRect();
+    if (r.height && r.top > alt * 0.45) topoBarra = Math.min(topoBarra, r.top);
+  });
+  t.style.bottom = topoBarra < alt ? `${Math.round(alt - topoBarra + 10)}px` : '';
 }
 
 // ---------- Checklist derivado ----------
@@ -714,7 +727,7 @@ function telaRoteiro() {
         const aberta = S.aberta === p.num;
         const livres = anotContexto().filter((a) => a.livre && a.parteNum === p.num);
         return `<div class="parte">
-          <button class="parte-cab" data-a="alternar-parte" data-id="${p.num}" aria-expanded="${aberta}">
+          <button class="parte-cab ${S.recem === 'parte:' + p.num ? 'recem' : ''}" data-a="alternar-parte" data-id="${p.num}" aria-expanded="${aberta}">
             <span class="selo-num ${completa ? 'feita' : aqui ? 'aqui' : ''}">${p.num}</span>
             <span style="flex:1;min-width:0"><span class="parte-nome">${esc(p.nome)}</span><span class="parte-sub">${completa ? 'Concluída' : aqui ? 'Você está aqui' : plural(its.length - feitas, 'pendente', 'pendentes')}${livres.length ? ` · ${plural(livres.length, 'anotação livre', 'anotações livres')}` : ''}</span></span>
             <span class="parte-cont">${feitas}/${its.length}</span>
@@ -722,7 +735,7 @@ function telaRoteiro() {
           </button>
           ${aberta ? its.map((i) => {
             const s = SITUACOES[m[i.id] || 'pend'];
-            return `<button class="item-linha ${nx && nx.id === i.id ? 'prox' : ''}" data-a="abrir-item" data-id="${esc(i.id)}">
+            return `<button class="item-linha ${nx && nx.id === i.id ? 'prox' : ''} ${S.recem === i.id ? 'recem' : ''}" data-a="abrir-item" data-id="${esc(i.id)}">
               <span class="bola ${m[i.id] ? '' : 'pend'}" style="${m[i.id] ? `background:${s.bola}` : ''}">${s.sinal}</span>
               <span class="nome">${esc(i.curto)}</span><span class="est" style="color:${s.cor}">${s.rot}</span>
             </button>`;
@@ -771,8 +784,6 @@ function telaItem() {
   const m = marcas();
   const s = SITUACOES[m[it.id] || 'pend'];
   const daParte = itens.filter((i) => i.num === it.num);
-  const k = itens.indexOf(it);
-  const prox = itens[(k + 1) % itens.length];
   const locais = anotContexto().filter((a) => a.itemId === it.id);
   const remotas = remotasContexto().filter((r) => r.itemId === it.id);
   const marcaLocal = locais.find((a) => a.ok && !a.fotos.length);
@@ -811,10 +822,6 @@ function telaItem() {
       <div class="grade2">
         <button class="btn btn-ok" data-a="marcar" data-id="ok">Está OK</button>
         <button class="btn btn-na" data-a="marcar" data-id="na">Não se aplica</button>
-      </div>
-      <div style="display:flex;justify-content:space-between;gap:8px">
-        <button class="btn" style="background:none;min-height:44px;padding:0 4px;color:#3B4148" data-a="item-ant">‹ Anterior</button>
-        <button class="btn" style="background:none;min-height:44px;padding:0 4px;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block" data-a="item-prox">Próximo: ${esc(prox.curto)} ›</button>
       </div>
     </div>
   </div>`;
@@ -1101,6 +1108,13 @@ function desenhar() {
   telaDesenhada = S.tela;
   carregarMiniaturas();
   if (S.tela === 'config') mostrarEspaco();
+  if (S.tela === 'roteiro' && S.recem) {
+    const alvo = raiz.querySelector('.recem');
+    if (alvo) alvo.scrollIntoView({ block: S.recem.startsWith('parte:') ? 'start' : 'center' });
+    S.recem = null;
+  }
+  const t = document.getElementById('toast');
+  if (t && !t.classList.contains('oculto')) posicionarAviso();
 }
 
 // ---------- Ações ----------
@@ -1128,10 +1142,18 @@ async function marcarItem(tipo) {
   a.ok = tipo;
   if (tipo === 'na') a.texto = 'Não se aplica';
   await salvarAnot(a);
-  const prox = proximoPendente(marcas(), it.id);
-  aviso(`${tipo === 'ok' ? 'Marcado como OK' : 'Marcado como Não se aplica'}.${prox ? ' Fui para o próximo pendente.' : ''}`);
-  if (prox) { S.itemId = prox.id; S.aberta = prox.num; S.ultimaParte = prox.num; }
-  desenhar();
+  // Volta para o roteiro e mostra o item que acabou de ser marcado.
+  // Se a parte terminou, abre a parte do próximo pendente.
+  const m = marcas();
+  const { itens } = itensAtuais();
+  const parteFeita = itens.filter((i) => i.num === it.num).every((i) => m[i.id]);
+  const prox = proximoPendente(m, it.id);
+  if (parteFeita && prox && prox.num !== it.num) {
+    S.aberta = prox.num; S.ultimaParte = prox.num; S.recem = 'parte:' + it.num;
+  } else {
+    S.aberta = it.num; S.ultimaParte = it.num; S.recem = it.id;
+  }
+  ir('roteiro');
 }
 
 function abrirOrganizar(id) {
@@ -1269,8 +1291,6 @@ const acoes = {
   'foto-item': (id) => registrar(id),
   'marcar': (tipo) => marcarItem(tipo),
   'desmarcar': async (id) => { const a = anotPorId(id); if (a) await excluirAnot(a); desenhar(); },
-  'item-ant': () => { const { itens } = itensAtuais(); const k = itens.findIndex((i) => i.id === S.itemId); const it = itens[(k - 1 + itens.length) % itens.length]; S.itemId = it.id; S.aberta = it.num; S.ultimaParte = it.num; desenhar(); },
-  'item-prox': () => { const { itens } = itensAtuais(); const k = itens.findIndex((i) => i.id === S.itemId); const it = itens[(k + 1) % itens.length]; S.itemId = it.id; S.aberta = it.num; S.ultimaParte = it.num; desenhar(); },
   'registrar': () => registrar(null),
 
   'cam-fechar': async () => {
