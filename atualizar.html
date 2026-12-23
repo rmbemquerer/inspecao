@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C1F24">
+<title>Atualizando o app · Inspeção</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #F4F5F7; color: #1C1F24;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; box-sizing: border-box; text-align: center;
+  }
+  .caixa { max-width: 360px; }
+  .bola {
+    width: 56px; height: 56px; margin: 0 auto 20px; border-radius: 50%;
+    border: 5px solid #E4E6EA; border-top-color: #FFC400;
+    animation: gira 0.9s linear infinite;
+  }
+  .ok .bola { animation: none; border-color: #FFC400; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { font-size: 16px; line-height: 1.45; margin: 0; color: #4A4F57; }
+  a { display: inline-block; margin-top: 20px; padding: 14px 22px; border-radius: 14px; background: #1C1F24; color: #fff; text-decoration: none; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="caixa" id="caixa">
+  <div class="bola"></div>
+  <h1>Atualizando o app…</h1>
+  <p id="msg">Só um instante. Suas anotações e fotos continuam guardadas.</p>
+</div>
+<script>
+// Troca só os arquivos do app guardados no celular (service worker e cache).
+// Não mexe no IndexedDB: anotações, fotos, chave e configurações ficam onde estão.
+(async () => {
+  const msg = document.getElementById('msg');
+  try {
+    if ('serviceWorker' in navigator) {
+      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    }
+    if (window.caches) {
+      for (const k of await caches.keys()) await caches.delete(k);
+    }
+    document.getElementById('caixa').classList.add('ok');
+    msg.textContent = 'Pronto. Abrindo a versão nova…';
+  } catch (e) {
+    msg.textContent = 'Abrindo o app…';
+  }
+  setTimeout(() => location.replace('./?v=' + Date.now()), 700);
+})();
+</script>
+<noscript><p>Ative o JavaScript e abra de novo.</p></noscript>
+</body>
+</html>
