@@ -1,6 +1,6 @@
 // Guarda os arquivos do app no celular para ele abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a VERSAO para o celular baixar a nova versão.
-const VERSAO = 'inspecao-v1.1.0';
+const VERSAO = 'inspecao-v1.1.1';
 const ARQUIVOS = [
   './',
   'index.html',
@@ -22,7 +22,8 @@ const ARQUIVOS = [
 ];
 
 self.addEventListener('install', (ev) => {
-  ev.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  // cache: 'reload' para não pegar arquivo antigo guardado pelo navegador.
+  ev.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (ev) => {
