@@ -180,3 +180,44 @@ label.rot { font-size: 13px; font-weight: 700; color: var(--tinta2); }
 .dlg-caixa { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--base)); width: calc(100% - 32px); max-width: 528px; background: #fff; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 .dlg-caixa p { margin: 0; font-size: 16px; line-height: 1.45; font-weight: 600; }
 .btn-perigo-cheio { background: var(--vermelho); color: #fff; }
+
+/* Edifícios */
+.busca { flex: 1; display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid #C9CED6; border-radius: 12px; padding: 0 12px; color: var(--cinza); }
+.busca input { border: 0; padding: 12px 0; min-height: 48px; background: transparent; }
+.busca input:focus { outline: none; }
+.busca:focus-within { border-color: var(--tinta); }
+.ano { display: flex; flex-direction: column; gap: 8px; }
+.ano-cab { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 6px 2px; min-height: 44px; text-align: left; color: var(--tinta); }
+.ano-num { font-size: 18px; font-weight: 800; }
+.lista-edif { display: flex; flex-direction: column; gap: 8px; }
+.edif { display: flex; align-items: center; gap: 12px; width: 100%; background: #fff; border: 1px solid var(--linha); border-radius: 14px; padding: 10px; text-align: left; color: var(--tinta); min-height: 72px; }
+.edif-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.edif-txt b { font-size: 15px; line-height: 1.25; }
+.edif-txt span { font-size: 12px; color: var(--cinza); }
+.foto-edif { width: 56px; height: 56px; border-radius: 10px; overflow: hidden; flex: none; background: #E3E6EA; display: flex; align-items: center; justify-content: center; color: var(--cinza); }
+.foto-edif img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto-edif.g { width: 88px; height: 88px; border-radius: 14px; }
+/* Elevadores */
+.elev { display: flex; align-items: stretch; background: #fff; border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; }
+.elev.ativo { border: 2px solid var(--amarelo); }
+.elev-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px; background: none; border: 0; text-align: left; color: var(--tinta); min-height: 64px; }
+.elev-abrir b { display: block; font-size: 16px; }
+.elev-abrir span span { display: block; font-size: 12px; color: var(--cinza); margin-top: 2px; }
+.elev-prog { font-size: 18px; font-weight: 800; }
+.elev-prog small { font-size: 12px; color: var(--cinza); font-weight: 700; }
+.elev-editar { flex: none; border: 0; border-left: 1px solid var(--linha); background: #F4F5F7; color: var(--tinta2); font-size: 13px; font-weight: 700; padding: 0 14px; }
+.passo { display: flex; align-items: center; gap: 16px; }
+.passo .btn { width: 56px; font-size: 22px; padding: 0; }
+.passo span { font-size: 24px; font-weight: 800; min-width: 32px; text-align: center; }
+/* Roteiro: nova anotação na parte e próximo item embaixo */
+.nova-anot .nome { font-weight: 700; color: var(--tinta2); }
+.mais-bola { border: 2px dashed var(--neutro); background: #fff; color: var(--tinta2); font-size: 16px; }
+.prox-barra { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px 30px; background: #FFF8DD; border-top: 1px solid var(--amarelo-linha); }
+.prox-barra + .nav { border-top: 0; }
+.prox-barra + .nav .fab { margin-top: -26px; }
+.prox-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; background: none; border: 0; text-align: left; padding: 4px 2px; color: var(--tinta); min-height: 44px; justify-content: center; }
+.prox-txt .k { font-size: 11px; font-weight: 800; color: #6B4F00; text-transform: uppercase; letter-spacing: .04em; }
+.prox-txt .n { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Folha de troca de elevador */
+.folha-fundo { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; }
+.folha { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 560px; background: #fff; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + var(--base)); z-index: 41; display: flex; flex-direction: column; gap: 12px; max-height: 80vh; overflow-y: auto; }

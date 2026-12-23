@@ -1,6 +1,6 @@
 // Guarda os arquivos do app no celular para ele abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a VERSAO para o celular baixar a nova versão.
-const VERSAO = 'inspecao-v1.0.0';
+const VERSAO = 'inspecao-v1.1.0';
 const ARQUIVOS = [
   './',
   'index.html',
